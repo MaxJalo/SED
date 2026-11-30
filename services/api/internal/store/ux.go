@@ -13,18 +13,67 @@ import (
 
 func loadDocumentExtras(ctx context.Context, q querier, doc *Document, viewer, viewerDept string) error {
 	linkRows, err := q.Query(ctx, `
-		SELECT l.id::text, 'child', d.id::text, d.title, d.status, t.name, COALESCE(d.reg_number, ''), l.link_type, l.created_at
-		FROM document_links l
-		JOIN documents d ON d.id = l.to_document_id
-		JOIN document_types t ON t.id = d.type_id
-		WHERE l.from_document_id = $1::uuid
+		WITH RECURSIVE up AS (
+			SELECT l.id::text AS id,
+			       l.from_document_id AS other_id,
+			       l.to_document_id AS toward_id,
+			       d.title, d.status, t.name AS type_name,
+			       COALESCE(d.reg_number, '') AS reg_number,
+			       l.link_type, l.created_at,
+			       1 AS depth,
+			       ARRAY[l.to_document_id, l.from_document_id] AS path
+			FROM document_links l
+			JOIN documents d ON d.id = l.from_document_id
+			JOIN document_types t ON t.id = d.type_id
+			WHERE l.to_document_id = $1::uuid
+			UNION ALL
+			SELECT l.id::text,
+			       l.from_document_id,
+			       l.to_document_id,
+			       d.title, d.status, t.name,
+			       COALESCE(d.reg_number, ''),
+			       l.link_type, l.created_at,
+			       up.depth + 1,
+			       up.path || l.from_document_id
+			FROM up
+			JOIN document_links l ON l.to_document_id = up.other_id
+			JOIN documents d ON d.id = l.from_document_id
+			JOIN document_types t ON t.id = d.type_id
+			WHERE up.depth < 12
+			  AND NOT l.from_document_id = ANY(up.path)
+		), down AS (
+			SELECT l.id::text AS id,
+			       l.to_document_id AS other_id,
+			       l.from_document_id AS toward_id,
+			       d.title, d.status, t.name AS type_name,
+			       COALESCE(d.reg_number, '') AS reg_number,
+			       l.link_type, l.created_at,
+			       1 AS depth,
+			       ARRAY[l.from_document_id, l.to_document_id] AS path
+			FROM document_links l
+			JOIN documents d ON d.id = l.to_document_id
+			JOIN document_types t ON t.id = d.type_id
+			WHERE l.from_document_id = $1::uuid
+			UNION ALL
+			SELECT l.id::text,
+			       l.to_document_id,
+			       l.from_document_id,
+			       d.title, d.status, t.name,
+			       COALESCE(d.reg_number, ''),
+			       l.link_type, l.created_at,
+			       down.depth + 1,
+			       down.path || l.to_document_id
+			FROM down
+			JOIN document_links l ON l.from_document_id = down.other_id
+			JOIN documents d ON d.id = l.to_document_id
+			JOIN document_types t ON t.id = d.type_id
+			WHERE down.depth < 12
+			  AND NOT l.to_document_id = ANY(down.path)
+		)
+		SELECT id, 'parent', other_id::text, title, status, type_name, reg_number, link_type, created_at, depth, toward_id::text FROM up
 		UNION ALL
-		SELECT l.id::text, 'parent', d.id::text, d.title, d.status, t.name, COALESCE(d.reg_number, ''), l.link_type, l.created_at
-		FROM document_links l
-		JOIN documents d ON d.id = l.from_document_id
-		JOIN document_types t ON t.id = d.type_id
-		WHERE l.to_document_id = $1::uuid
-		ORDER BY created_at
+		SELECT id, 'child', other_id::text, title, status, type_name, reg_number, link_type, created_at, depth, toward_id::text FROM down
+		ORDER BY depth, created_at
 	`, doc.ID)
 	if err != nil {
 		return err
@@ -32,7 +81,7 @@ func loadDocumentExtras(ctx context.Context, q querier, doc *Document, viewer, v
 	defer linkRows.Close()
 	for linkRows.Next() {
 		var l DocumentLink
-		if err := linkRows.Scan(&l.ID, &l.Direction, &l.OtherDocID, &l.OtherTitle, &l.OtherStatus, &l.OtherTypeName, &l.OtherRegNumber, &l.LinkType, &l.CreatedAt); err != nil {
+		if err := linkRows.Scan(&l.ID, &l.Direction, &l.OtherDocID, &l.OtherTitle, &l.OtherStatus, &l.OtherTypeName, &l.OtherRegNumber, &l.LinkType, &l.CreatedAt, &l.Depth, &l.TowardDocID); err != nil {
 			return err
 		}
 		doc.Links = append(doc.Links, l)
@@ -144,10 +193,15 @@ func loadDocumentExtras(ctx context.Context, q querier, doc *Document, viewer, v
 
 	if viewer != "" {
 		var note string
-		err := q.QueryRow(ctx, `SELECT note_text FROM user_bookmarks WHERE user_id = $1 AND document_id = $2::uuid`, viewer, doc.ID).Scan(&note)
+		var remindAt *time.Time
+		err := q.QueryRow(ctx, `SELECT note_text, remind_at FROM user_bookmarks WHERE user_id = $1 AND document_id = $2::uuid`, viewer, doc.ID).Scan(&note, &remindAt)
 		if err == nil {
 			doc.Bookmarked = true
 			doc.BookmarkNote = note
+			if remindAt != nil {
+				formatted := remindAt.Format("2006-01-02")
+				doc.BookmarkRemindAt = &formatted
+			}
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -159,6 +213,52 @@ func resolveStepAssignee(step stepRow, doc Document, colleagues []Colleague) (st
 	assignee := step.AssigneeUser
 	if assignee != "" {
 		return assignee, nil
+	}
+	if step.AssigneeRole == "addressee" {
+		if strings.TrimSpace(doc.AddresseeUserID) != "" {
+			return strings.TrimSpace(doc.AddresseeUserID), nil
+		}
+		return "", fmt.Errorf("%w: укажите сотрудника-адресата", ErrConflict)
+	}
+	if step.AssigneeRole == "request_approver" {
+		dept := strings.TrimSpace(doc.AddresseeDepartment)
+		if dept == "" {
+			for _, c := range colleagues {
+				if c.UserID == doc.AuthorUserID && strings.TrimSpace(c.DepartmentCode) != "" {
+					dept = strings.TrimSpace(c.DepartmentCode)
+					break
+				}
+			}
+		}
+		if dept != "" {
+			if head := DepartmentHead(colleagues, dept); head != "" && head != doc.AuthorUserID {
+				return head, nil
+			}
+		}
+		if doc.OrgSnapshot != nil && strings.TrimSpace(doc.OrgSnapshot.DirectorUserID) != "" && strings.TrimSpace(doc.OrgSnapshot.DirectorUserID) != doc.AuthorUserID {
+			return strings.TrimSpace(doc.OrgSnapshot.DirectorUserID), nil
+		}
+		if mgr := findAuthorManager(colleagues, doc.AuthorUserID); mgr != "" && mgr != doc.AuthorUserID {
+			return mgr, nil
+		}
+		return "", fmt.Errorf("%w: не найден согласующий руководитель для заявления", ErrConflict)
+	}
+	if step.AssigneeRole == "hr_head" {
+		if head := FindHRHead(colleagues); head != "" {
+			return head, nil
+		}
+		return "", fmt.Errorf("%w: не найден руководитель службы управления персоналом", ErrConflict)
+	}
+	if step.AssigneeRole == "department_head" {
+		if strings.TrimSpace(doc.AddresseeDepartment) != "" {
+			if head := DepartmentHead(colleagues, doc.AddresseeDepartment); head != "" {
+				return head, nil
+			}
+		}
+		return "", fmt.Errorf("%w: не найден руководитель подразделения %s", ErrConflict, doc.AddresseeDepartment)
+	}
+	if doc.BusinessDomain == HRContourDomain && step.Kind == "signing" && doc.OrgSnapshot != nil && strings.TrimSpace(doc.OrgSnapshot.DirectorUserID) != "" {
+		return strings.TrimSpace(doc.OrgSnapshot.DirectorUserID), nil
 	}
 	if (step.Kind == "execution" || step.Kind == "resolution") && doc.AddresseeUserID != "" {
 		return doc.AddresseeUserID, nil
@@ -439,14 +539,16 @@ func (s *Store) DelegateTask(ctx context.Context, actor Actor, colleagues []Coll
 	}
 	defer tx.Rollback(ctx)
 
-	var docID, state, currentAssignee, stepKind, authorID string
+	var docID, state, currentAssignee, stepKind, authorID, stepID string
+	var planDue *time.Time
+	var cardDue *time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT t.document_id::text, t.state, t.assignee_user_id, s.kind, d.author_user_id
+		SELECT t.document_id::text, t.state, t.assignee_user_id, s.kind, d.author_user_id, s.id::text, t.plan_due_at, d.due_date
 		FROM step_tasks t
 		JOIN route_steps s ON s.id = t.step_id
 		JOIN documents d ON d.id = t.document_id
 		WHERE t.id = $1::uuid
-	`, taskID).Scan(&docID, &state, &currentAssignee, &stepKind, &authorID)
+	`, taskID).Scan(&docID, &state, &currentAssignee, &stepKind, &authorID, &stepID, &planDue, &cardDue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, ErrNotFound
 	}
@@ -463,16 +565,46 @@ func (s *Store) DelegateTask(ctx context.Context, actor Actor, colleagues []Coll
 		return Document{}, err
 	}
 
-	if _, err := tx.Exec(ctx, `
-		UPDATE step_tasks
-		SET assignee_user_id = $2,
-		    delegated_from_user_id = CASE WHEN delegated_from_user_id = '' THEN $3 ELSE delegated_from_user_id END
-		WHERE id = $1::uuid
-	`, taskID, toUserID, actor.UserID); err != nil {
-		return Document{}, err
-	}
-	if err := writeAudit(ctx, tx, docID, actor.UserID, "делегирование", actor.UserID, toUserID, "передача задачи без сброса срока"); err != nil {
-		return Document{}, err
+	if stepKind == "execution" {
+		var already bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM step_tasks
+				WHERE step_id = $1::uuid AND assignee_user_id = $2 AND state = 'назначена'
+			)
+		`, stepID, toUserID).Scan(&already); err != nil {
+			return Document{}, err
+		}
+		if already {
+			return Document{}, fmt.Errorf("%w: у этого сотрудника уже есть задача на шаге", ErrConflict)
+		}
+		due := planDue
+		if cardDue != nil {
+			stamp := time.Date(cardDue.Year(), cardDue.Month(), cardDue.Day(), 17, 0, 0, 0, time.UTC)
+			due = &stamp
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO step_tasks (id, step_id, document_id, version_id, assignee_user_id, delegated_from_user_id, state, started_at, plan_due_at)
+			SELECT gen_random_uuid(), step_id, document_id, version_id, $2, $3, 'назначена', now(), $4
+			FROM step_tasks WHERE id = $1::uuid
+		`, taskID, toUserID, actor.UserID, due); err != nil {
+			return Document{}, err
+		}
+		if err := writeAudit(ctx, tx, docID, actor.UserID, "делегирование", actor.UserID, toUserID, "поручение спущено, исходный исполнитель остаётся"); err != nil {
+			return Document{}, err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `
+			UPDATE step_tasks
+			SET assignee_user_id = $2,
+			    delegated_from_user_id = CASE WHEN delegated_from_user_id = '' THEN $3 ELSE delegated_from_user_id END
+			WHERE id = $1::uuid
+		`, taskID, toUserID, actor.UserID); err != nil {
+			return Document{}, err
+		}
+		if err := writeAudit(ctx, tx, docID, actor.UserID, "делегирование", actor.UserID, toUserID, "передача задачи без сброса срока"); err != nil {
+			return Document{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Document{}, err
@@ -488,7 +620,7 @@ func (s *Store) AddCommentOrReview(ctx context.Context, actor Actor, colleagues 
 	if body == "" {
 		return Document{}, fmt.Errorf("%w: текст обязателен", ErrInvalid)
 	}
-	if kind == "review" && targetUserID != "" && !sameOrgColleague(colleagues, actor.OrganizationCode, targetUserID) {
+	if targetUserID != "" && !sameOrgColleague(colleagues, actor.OrganizationCode, targetUserID) {
 		return Document{}, ErrForbidden
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -572,6 +704,9 @@ func (s *Store) CreateTag(ctx context.Context, actor Actor, scope, name string) 
 }
 
 func (s *Store) AttachTag(ctx context.Context, actor Actor, docID, tagID string) (Document, error) {
+	if strings.TrimSpace(tagID) == "" {
+		return Document{}, fmt.Errorf("%w: выберите тег", ErrInvalid)
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Document{}, err
@@ -679,7 +814,7 @@ func canCloseToCase(status string, completedAt *time.Time, activeTasks int) erro
 		return fmt.Errorf("%w: черновик нельзя списать в дело", ErrConflict)
 	}
 	if status != "Отклонён" && completedAt == nil {
-		return fmt.Errorf("%w: сначала отметьте «Завершить ведение» у документа", ErrConflict)
+		return fmt.Errorf("%w: маршрут документа ещё не завершён", ErrConflict)
 	}
 	if activeTasks > 0 {
 		return fmt.Errorf("%w: нельзя списать в дело при наличии активных задач (%d)", ErrConflict, activeTasks)
@@ -688,7 +823,7 @@ func canCloseToCase(status string, completedAt *time.Time, activeTasks int) erro
 }
 
 func (s *Store) CloseToCase(ctx context.Context, actor Actor, docID, caseID string) (Document, error) {
-	if !actor.has("clerk") {
+	if !actor.has("clerk") && !actor.has("admin") {
 		return Document{}, ErrForbidden
 	}
 	if caseID == "" {
@@ -859,6 +994,23 @@ func (s *Store) AddRouteParticipant(ctx context.Context, actor Actor, colleagues
 		deputyFor = userID
 		assignee = dep
 	}
+	if isSelfVisaStep(kind) && assignee == doc.AuthorUserID {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO step_tasks (id, step_id, document_id, version_id, assignee_user_id, state, started_at, decided_at, comment)
+			VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, $4, $5, now(), now(), 'этап автора пройден')
+		`, stepID, doc.ID, doc.VersionID, assignee, selfVisaDoneState(kind)); err != nil {
+			return Document{}, nil, err
+		}
+		more, err := advance(ctx, tx, doc, colleagues, *doc.RouteInstanceID, nextOrder)
+		if err != nil {
+			return Document{}, nil, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return Document{}, nil, err
+		}
+		updated, err := loadDocument(ctx, s.pool, doc.ID, actor.UserID, actor.DepartmentCode)
+		return updated, more, err
+	}
 
 	var due *time.Time
 	if blocking {
@@ -920,10 +1072,34 @@ func (s *Store) ReassignRoute(ctx context.Context, actor Actor, docID, taskID, s
 		if state != "назначена" && state != "ожидает_подтверждения" {
 			return Document{}, fmt.Errorf("%w: этот шаг уже завершён", ErrConflict)
 		}
-		if err := checkNoSelfVisa(stepKind, doc.AuthorUserID, userID); err != nil {
-			return Document{}, err
-		}
-		if _, err = tx.Exec(ctx, `
+		if isSelfVisaStep(stepKind) && userID == doc.AuthorUserID {
+			var routeID string
+			var orderNo int
+			if err := tx.QueryRow(ctx, `
+				SELECT s.route_id::text, s.order_no
+				FROM step_tasks t
+				JOIN route_steps s ON s.id = t.step_id
+				WHERE t.id = $1::uuid
+			`, taskID).Scan(&routeID, &orderNo); err != nil {
+				return Document{}, err
+			}
+			if _, err = tx.Exec(ctx, `
+				UPDATE step_tasks
+				SET assignee_user_id = $2, deputy_for_user_id = '', state = $3, decided_at = now(), comment = 'этап автора пройден'
+				WHERE id = $1::uuid
+			`, taskID, userID, selfVisaDoneState(stepKind)); err != nil {
+				return Document{}, err
+			}
+			done, err := blockingGroupDone(ctx, tx, routeID, orderNo)
+			if err != nil {
+				return Document{}, err
+			}
+			if done {
+				if _, err = advance(ctx, tx, doc, nil, routeID, orderNo); err != nil {
+					return Document{}, err
+				}
+			}
+		} else if _, err = tx.Exec(ctx, `
 			UPDATE step_tasks SET assignee_user_id = $2, deputy_for_user_id = '' WHERE id = $1::uuid
 		`, taskID, userID); err != nil {
 			return Document{}, err
@@ -972,7 +1148,7 @@ func checkLinkPair(fromID, fromType, fromStatus, toID, toType, toStatus, linkTyp
 	}
 	switch linkType {
 	case "допсоглашение":
-		if fromType != "договор" || toType != "допсоглашение" {
+		if fromType != "договор" || (toType != "допсоглашение" && toType != "договор") {
 			return fmt.Errorf("%w: доп. соглашение связывается только от договора к доп. соглашению", ErrInvalid)
 		}
 	case "пункт_протокола":
@@ -991,7 +1167,7 @@ func checkLinkPair(fromID, fromType, fromStatus, toID, toType, toStatus, linkTyp
 		if !isRespType(fromType) || !isRespType(toType) {
 			return fmt.Errorf("%w: ответ допустим только между входящим, исходящим, ТКП, служебной запиской или поручением", ErrInvalid)
 		}
-	case "основание", "приложение", "замена":
+	case "основание", "приложение", "замена", "спецификация", "протокол_разногласий":
 	default:
 		return fmt.Errorf("%w: неизвестный тип связи %s", ErrInvalid, linkType)
 	}
@@ -1062,6 +1238,11 @@ func (s *Store) AddDocumentLink(ctx context.Context, actor Actor, docID, otherID
 			return Document{}, fmt.Errorf("%w: такая связь уже есть", ErrConflict)
 		}
 		return Document{}, err
+	}
+	if fromDoc.TypeCode == "протокол" && toDoc.TypeCode == "протокол" && linkType == "основание" {
+		if err := lockParentProtocol(ctx, tx, fromDoc.ID, toDoc.ID, actor.UserID); err != nil {
+			return Document{}, err
+		}
 	}
 	if err := writeAudit(ctx, tx, doc.ID, actor.UserID, "связь", "", linkType, other.Title); err != nil {
 		return Document{}, err

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,11 +22,13 @@ type Server struct {
 	store *store.Store
 	auth  *auth.Client
 	orch  *orch.Client
-	mux   *http.ServeMux
+	pages  *pageCache
+	actors *actorCache
+	mux    *http.ServeMux
 }
 
 func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http.Handler {
-	s := &Server{store: st, auth: authClient, orch: orchClient, mux: http.NewServeMux()}
+	s := &Server{store: st, auth: authClient, orch: orchClient, pages: newPageCacheFromEnv(), actors: newActorCacheFromEnv(), mux: http.NewServeMux()}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "sed-api"})
 	})
@@ -36,6 +39,10 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	s.mux.HandleFunc("GET /v1/directory", s.authed(s.directory))
 	s.mux.HandleFunc("GET /v1/document-types", s.authed(s.types))
 	s.mux.HandleFunc("GET /v1/subtypes", s.authed(s.subtypes))
+	s.mux.HandleFunc("GET /v1/directions", s.authed(s.listDirections))
+	s.mux.HandleFunc("PUT /v1/directions/{code}", s.authed(s.updateDirection))
+	s.mux.HandleFunc("GET /v1/topics", s.authed(s.listTopics))
+	s.mux.HandleFunc("POST /v1/topics", s.authed(s.createTopic))
 	s.mux.HandleFunc("GET /v1/templates", s.authed(s.templates))
 	s.mux.HandleFunc("GET /v1/deputies", s.authed(s.listDeputies))
 	s.mux.HandleFunc("POST /v1/deputies", s.authed(s.createDeputy))
@@ -48,9 +55,12 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	s.mux.HandleFunc("POST /v1/role-grants", s.authed(s.grantRole))
 	s.mux.HandleFunc("PUT /v1/role-grants", s.authed(s.grantRole))
 	s.mux.HandleFunc("DELETE /v1/role-grants/{id}", s.authed(s.revokeRole))
+	s.mux.HandleFunc("GET /v1/organization-profile", s.authed(s.getOrganizationProfile))
+	s.mux.HandleFunc("PUT /v1/organization-profile", s.authed(s.saveOrganizationProfile))
 	s.mux.HandleFunc("GET /v1/route-templates", s.authed(s.listRouteTemplates))
 	s.mux.HandleFunc("PUT /v1/route-templates/{id}", s.authed(s.saveRouteTemplate))
 	s.mux.HandleFunc("GET /v1/calendar", s.authed(s.calendar))
+	s.mux.HandleFunc("GET /v1/calendar/busy", s.authed(s.calendarBusy))
 	s.mux.HandleFunc("POST /v1/calendar/events", s.authed(s.createCalendarEvent))
 	s.mux.HandleFunc("PATCH /v1/calendar/events/{id}", s.authed(s.updateCalendarEvent))
 	s.mux.HandleFunc("DELETE /v1/calendar/events/{id}", s.authed(s.deleteCalendarEvent))
@@ -82,22 +92,39 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	s.mux.HandleFunc("POST /v1/documents/{id}/paper", s.authed(s.recordPaper))
 	s.mux.HandleFunc("POST /v1/documents/{id}/close-case", s.authed(s.closeToCase))
 	s.mux.HandleFunc("POST /v1/documents/{id}/complete", s.authed(s.completeByAuthor))
+	s.mux.HandleFunc("POST /v1/documents/{id}/protocol-actions", s.authed(s.protocolActions))
+	s.mux.HandleFunc("POST /v1/documents/{id}/hr-order", s.authed(s.createHROrderFromRequest))
+	s.mux.HandleFunc("GET /v1/hr/people", s.authed(s.listHRPeople))
+	s.mux.HandleFunc("POST /v1/hr/people", s.authed(s.createHRPerson))
 	s.mux.HandleFunc("POST /v1/documents/{id}/grants", s.authed(s.grantAccess))
 	s.mux.HandleFunc("POST /v1/documents/{id}/bookmark", s.authed(s.saveBookmark))
 	s.mux.HandleFunc("DELETE /v1/documents/{id}/bookmark", s.authed(s.deleteBookmark))
 	s.mux.HandleFunc("GET /v1/documents/{id}/approval-sheet.docx", s.authed(s.approvalSheetDocx))
+	s.mux.HandleFunc("GET /v1/documents/{id}/print-form", s.authed(s.printFormHTML))
+	s.mux.HandleFunc("GET /v1/documents/{id}/print-form.docx", s.authed(s.printFormDocx))
+	s.mux.HandleFunc("GET /v1/documents/{id}/card-print", s.authed(s.cardPrintHTML))
+	s.mux.HandleFunc("GET /v1/documents/{id}/card-print.docx", s.authed(s.cardPrintDocx))
 	s.mux.HandleFunc("POST /v1/files", s.authed(s.upload))
 	s.mux.HandleFunc("GET /v1/files/{id}", s.authed(s.download))
+	s.mux.HandleFunc("PUT /v1/documents/{id}/files/{file_id}/access", s.authed(s.setFileAccess))
+	s.mux.HandleFunc("GET /v1/history", s.authed(s.listUserHistory))
 	s.mux.HandleFunc("GET /v1/contour-grants", s.authed(s.listContourGrants))
 	s.mux.HandleFunc("PUT /v1/contour-grants", s.authed(s.setContourGrant))
 	s.mux.HandleFunc("DELETE /v1/contour-grants/{id}", s.authed(s.revokeContourGrant))
+	s.mux.HandleFunc("GET /v1/due-extensions", s.authed(s.listDueExtensions))
+	s.mux.HandleFunc("POST /v1/due-extensions/{id}/decide", s.authed(s.decideDueExtension))
+	s.mux.HandleFunc("GET /v1/notifications", s.authed(s.listNotifications))
 	s.mux.HandleFunc("GET /v1/tasks", s.authed(s.tasks))
 	s.mux.HandleFunc("GET /v1/tasks/summary", s.authed(s.tasksSummary))
+	s.mux.HandleFunc("POST /v1/tasks/control/hide", s.authed(s.hideControlTasks))
 	s.mux.HandleFunc("POST /v1/tasks/batch-decide", s.authed(s.batchDecide))
 	s.mux.HandleFunc("POST /v1/tasks/{task_id}/accept", s.authed(s.acceptTask))
 	s.mux.HandleFunc("POST /v1/tasks/{task_id}/confirm", s.authed(s.confirmTask))
 	s.mux.HandleFunc("POST /v1/tasks/{task_id}/decide", s.authed(s.decide))
 	s.mux.HandleFunc("POST /v1/tasks/{task_id}/delegate", s.authed(s.delegateTask))
+	s.mux.HandleFunc("POST /v1/tasks/{task_id}/due-extension", s.authed(s.requestDueExtension))
+	s.mux.HandleFunc("POST /v1/documents/{id}/due-extension", s.authed(s.requestDocumentDueExtension))
+	s.mux.HandleFunc("POST /v1/documents/{id}/due", s.authed(s.setOfficialDue))
 	return s.mux
 }
 
@@ -117,24 +144,35 @@ func (s *Server) authed(next func(http.ResponseWriter, *http.Request, store.Acto
 			writeErr(w, http.StatusBadGateway, err.Error())
 			return
 		}
-		extra, err := s.store.GrantedRoles(r.Context(), principal.UserID)
+		actor, err := s.actors.load(principal.UserID, func() (store.Actor, error) {
+			ctx := context.WithoutCancel(r.Context())
+			extra, err := s.store.GrantedRoles(ctx, principal.UserID)
+			if err != nil {
+				return store.Actor{}, err
+			}
+			roles := store.MergeRoles(principal.Roles, extra)
+			if err := s.store.SyncDepartmentContourGrants(ctx, principal.UserID, principal.OrganizationCode, principal.DepartmentName); err != nil {
+				return store.Actor{}, err
+			}
+			contourLevels, contourTypeCodes, err := s.store.UserContourGrantsWithTypes(ctx, principal.UserID, principal.OrganizationCode)
+			if err != nil {
+				return store.Actor{}, err
+			}
+			return store.Actor{
+				UserID:           principal.UserID,
+				OrganizationCode: principal.OrganizationCode,
+				DepartmentCode:   principal.DepartmentCode,
+				DepartmentName:   principal.DepartmentName,
+				Roles:            roles,
+				ContourLevels:    contourLevels,
+				ContourTypeCodes: contourTypeCodes,
+			}, nil
+		})
 		if err != nil {
 			writeErr(w, http.StatusBadGateway, err.Error())
 			return
 		}
-		principal.Roles = store.MergeRoles(principal.Roles, extra)
-		contourLevels, err := s.store.UserContourGrants(r.Context(), principal.UserID, principal.OrganizationCode)
-		if err != nil {
-			writeErr(w, http.StatusBadGateway, err.Error())
-			return
-		}
-		next(w, r, store.Actor{
-			UserID:           principal.UserID,
-			OrganizationCode: principal.OrganizationCode,
-			DepartmentCode:   principal.DepartmentCode,
-			Roles:            principal.Roles,
-			ContourLevels:    contourLevels,
-		}, token)
+		next(w, r, actor, token)
 	}
 }
 
@@ -149,6 +187,20 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, actor store.Act
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	colleagues := make([]store.Colleague, 0, len(people))
+	for _, person := range people {
+		colleagues = append(colleagues, store.Colleague{
+			UserID:           person.UserID,
+			FullName:         person.FullName,
+			Position:         person.Position,
+			DepartmentCode:   person.DepartmentCode,
+			DepartmentName:   person.DepartmentName,
+			OrganizationCode: person.OrganizationCode,
+		})
+	}
+	if _, err := s.store.EnsurePersonalFiles(r.Context(), actor, colleagues); err != nil {
+		log.Printf("личные дела %s: %v", actor.OrganizationCode, err)
 	}
 	names := make(map[string]string, len(people))
 	for _, p := range people {
@@ -166,15 +218,16 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, actor store.Act
 		{"action": "Подписание документов", "allowed": principal.Has("signer") || principal.Has("manager") || principal.HasPOA, "reason": "Полномочие подписанта или доверенность"},
 		{"action": "Регистрация номеров и списание в дело", "allowed": principal.Has("clerk"), "reason": "Роль делопроизводителя / канцелярии"},
 		{"action": "Пауза и возобновление маршрута", "allowed": principal.CanPause(), "reason": "Роль канцелярии или администратора"},
-		{"action": "Просмотр всех реестров юрлица", "allowed": principal.CanReadOrg(), "reason": "Руководитель, канцелярия, контролёр или администратор"},
+		{"action": "Просмотр всех реестров юрлица", "allowed": principal.CanReadOrg(), "reason": "Руководитель, канцелярия, контролёр или администратор. Реестр общего контура виден каждому сотруднику, содержимое чужой карточки — нет"},
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":           principal,
-		"manager_label":  names[principal.ManagerID],
-		"top_manager":    names[principal.TopManagerID],
-		"capabilities":   caps,
-		"document_types": types,
-		"contour_grants": actor.ContourLevels,
+		"user":               principal,
+		"manager_label":      names[principal.ManagerID],
+		"top_manager":        names[principal.TopManagerID],
+		"capabilities":       caps,
+		"document_types":     types,
+		"contour_grants":     actor.ContourLevels,
+		"contour_type_codes": actor.ContourTypeCodes,
 	})
 }
 
@@ -198,22 +251,22 @@ func (s *Server) types(w http.ResponseWriter, r *http.Request, actor store.Actor
 
 func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
 	q := r.URL.Query()
-	page, err := s.store.ListDocuments(r.Context(), actor, limitOf(r), q.Get("cursor"), store.ListFilter{
-		StreamKind:     q.Get("stream_kind"),
-		TypeCode:       q.Get("type_code"),
-		SubtypeCode:    q.Get("subtype_code"),
-		BusinessDomain: q.Get("business_domain"),
-		Status:         q.Get("status"),
-		Bucket:         q.Get("bucket"),
-		TagID:          q.Get("tag_id"),
-		People:         q.Get("people"),
-		Query:          q.Get("q"),
+	limit := limitOf(r)
+	key := actor.UserID + "\n" + actor.OrganizationCode + "\ndocs\n" + strconv.Itoa(limit) + "\n" + q.Encode()
+	s.cachedJSON(w, r, key, func(ctx context.Context) (any, error) {
+		return s.store.ListDocuments(ctx, actor, limit, q.Get("cursor"), store.ListFilter{
+			StreamKind:     q.Get("stream_kind"),
+			TypeCode:       q.Get("type_code"),
+			SubtypeCode:    q.Get("subtype_code"),
+			BusinessDomain: q.Get("business_domain"),
+			DirectionCode:  q.Get("direction_code"),
+			Status:         q.Get("status"),
+			Bucket:         q.Get("bucket"),
+			TagID:          q.Get("tag_id"),
+			People:         q.Get("people"),
+			Query:          q.Get("q"),
+		})
 	})
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, page)
 }
 
 func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
@@ -254,16 +307,23 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, actor st
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
 	_, _ = w.Write(body)
 }
 
-func (s *Server) getDocument(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+func (s *Server) getDocument(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
 	doc, err := s.store.GetDocument(r.Context(), actor, r.PathValue("id"))
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if colleagues, cerr := s.colleagues(r, token); cerr == nil {
+		if err := s.store.AttachDueRights(r.Context(), actor, colleagues, &doc); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, doc)
 }
@@ -354,9 +414,21 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, actor store.Ac
 	http.ServeFile(w, r, path)
 }
 
+func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	items, err := s.orch.ListNotifications(r.Context(), actor.UserID)
+	if err != nil {
+		log.Printf("notifications %s: %v", actor.UserID, err)
+		items = nil
+	}
+	if items == nil {
+		items = []orch.Notification{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func (s *Server) tasks(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
 	q := r.URL.Query()
-	page, err := s.store.ListTasks(r.Context(), actor, limitOf(r), q.Get("cursor"), q.Get("urgent") == "true", q.Get("tab"))
+	page, err := s.store.ListTasks(r.Context(), actor, limitOf(r), q.Get("cursor"), q.Get("urgent") == "true", q.Get("tab"), q.Get("include_completed") == "true")
 	if err != nil {
 		fail(w, err)
 		return
@@ -472,10 +544,41 @@ func fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusRequestEntityTooLarge, err.Error())
 	case errors.Is(err, auth.ErrUnauthorized):
 		writeErr(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, context.Canceled):
+		return
+	case errors.Is(err, context.DeadlineExceeded), strings.Contains(err.Error(), "too many clients"):
+		writeErr(w, http.StatusServiceUnavailable, "сервер занят, повторите запрос")
 	default:
 		log.Printf("api error: %v", err)
 		writeErr(w, http.StatusInternalServerError, "внутренняя ошибка")
 	}
+}
+
+func (s *Server) forgetReader(userID string) {
+	s.pages.forget(userID)
+	s.actors.forget(userID)
+}
+
+func (s *Server) cachedJSON(w http.ResponseWriter, r *http.Request, key string, load func(context.Context) (any, error)) {
+	ctx := context.WithoutCancel(r.Context())
+	body, err := s.pages.load(key, func() ([]byte, error) {
+		payload, err := load(ctx)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		return append(raw, '\n'), nil
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
 }
 
 func writeErr(w http.ResponseWriter, status int, message string) {

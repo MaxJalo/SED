@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -47,31 +49,92 @@ func (p Principal) CanPause() bool {
 	return p.Has("edit") || p.Has("clerk") || p.Has("admin")
 }
 
+type cachedPrincipal struct {
+	val Principal
+	exp time.Time
+}
+
 type Client struct {
 	base string
 	http *http.Client
+
+	meMu    sync.RWMutex
+	meCache map[string]cachedPrincipal
+
+	dirMu    sync.RWMutex
+	dirCache []Principal
+	dirExp   time.Time
 }
 
 func New(base string) *Client {
 	return &Client{
 		base: strings.TrimRight(base, "/"),
-		http: &http.Client{Timeout: 5 * time.Second},
+		http: &http.Client{
+			Timeout: 5 * time.Second,
+			Transport: &http.Transport{
+				DialContext:         (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+				MaxIdleConns:        256,
+				MaxIdleConnsPerHost: 256,
+				IdleConnTimeout:     60 * time.Second,
+			},
+		},
+		meCache: make(map[string]cachedPrincipal, 1024),
 	}
 }
 
 func (c *Client) Me(ctx context.Context, token string) (Principal, error) {
+	now := time.Now()
+	c.meMu.RLock()
+	if item, ok := c.meCache[token]; ok && now.Before(item.exp) {
+		c.meMu.RUnlock()
+		return item.val, nil
+	}
+	c.meMu.RUnlock()
+
 	var principal Principal
-	err := c.get(ctx, token, "/api/v1/auth/me", &principal)
-	return principal, err
+	if err := c.get(ctx, token, "/api/v1/auth/me", &principal); err != nil {
+		return Principal{}, err
+	}
+
+	c.meMu.Lock()
+	if len(c.meCache) > 20000 {
+		for k, v := range c.meCache {
+			if !now.Before(v.exp) {
+				delete(c.meCache, k)
+			}
+		}
+		if len(c.meCache) > 20000 {
+			c.meCache = make(map[string]cachedPrincipal, 1024)
+		}
+	}
+	c.meCache[token] = cachedPrincipal{val: principal, exp: now.Add(5 * time.Minute)}
+	c.meMu.Unlock()
+	return principal, nil
 }
 
 func (c *Client) Directory(ctx context.Context, token string) ([]Principal, error) {
+	now := time.Now()
+	c.dirMu.RLock()
+	if len(c.dirCache) > 0 && now.Before(c.dirExp) {
+		out := c.dirCache
+		c.dirMu.RUnlock()
+		return out, nil
+	}
+	c.dirMu.RUnlock()
+
+	c.dirMu.Lock()
+	defer c.dirMu.Unlock()
+	if len(c.dirCache) > 0 && time.Now().Before(c.dirExp) {
+		return c.dirCache, nil
+	}
 	var body struct {
 		Items []Principal `json:"items"`
 	}
 	if err := c.get(ctx, token, "/api/v1/auth/directory", &body); err != nil {
 		return nil, err
 	}
+	c.dirCache = body.Items
+	c.dirExp = time.Now().Add(5 * time.Minute)
 	return body.Items, nil
 }
 

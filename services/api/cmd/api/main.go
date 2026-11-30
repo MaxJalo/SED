@@ -46,7 +46,16 @@ func main() {
 	}
 	sqlDB.Close()
 
-	pool, err := pgxpool.New(context.Background(), databaseURL)
+	poolCfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	poolCfg.MaxConns = 32
+	poolCfg.MinConns = 8
+	poolCfg.MaxConnIdleTime = time.Minute
+	poolCfg.MaxConnLifetime = 2 * time.Minute
+	poolCfg.HealthCheckPeriod = 30 * time.Second
+	pool, err := pgxpool.NewWithConfig(context.Background(), poolCfg)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -58,8 +67,15 @@ func main() {
 		orch.New(env("ORCH_BASE_URL", "")),
 	)
 	port := env("API_PORT", "8080")
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		WriteTimeout:      120 * time.Second,
+	}
 	log.Printf("sed-api listening on :%s", port)
-	if err := http.ListenAndServe(":"+port, handler); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
 }

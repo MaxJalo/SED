@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -17,12 +18,10 @@ func (s *Server) subtypes(w http.ResponseWriter, r *http.Request, _ store.Actor,
 }
 
 func (s *Server) tasksSummary(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
-	sum, err := s.store.TasksSummary(r.Context(), actor)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, sum)
+	key := actor.UserID + "\n" + actor.OrganizationCode + "\nsummary"
+	s.cachedJSON(w, r, key, func(ctx context.Context) (any, error) {
+		return s.store.TasksSummary(ctx, actor)
+	})
 }
 
 func (s *Server) acceptTask(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
@@ -125,9 +124,10 @@ func (s *Server) listBookmarks(w http.ResponseWriter, r *http.Request, actor sto
 func (s *Server) saveBookmark(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
 	var body struct {
 		NoteText string `json:"note_text"`
+		RemindAt string `json:"remind_at"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	doc, err := s.store.SaveBookmark(r.Context(), actor, r.PathValue("id"), body.NoteText)
+	doc, err := s.store.SaveBookmark(r.Context(), actor, r.PathValue("id"), body.NoteText, body.RemindAt)
 	if err != nil {
 		fail(w, err)
 		return
@@ -162,6 +162,7 @@ func (s *Server) grantAccess(w http.ResponseWriter, r *http.Request, actor store
 		fail(w, err)
 		return
 	}
+	s.forgetReader(body.UserID)
 	writeJSON(w, http.StatusCreated, doc)
 }
 
@@ -185,6 +186,47 @@ func (s *Server) approvalSheetDocx(w http.ResponseWriter, r *http.Request, actor
 		names[p.UserID] = p.FullName + " (" + p.Position + ")"
 	}
 	data, filename, err := s.store.BuildApprovalSheetDocx(r.Context(), actor, r.PathValue("id"), names)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", "attachment; filename=\""+filename+"\"")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) printFormHTML(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
+	people, err := s.auth.Directory(r.Context(), token)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	names := make(map[string]string, len(people))
+	for _, p := range people {
+		names[p.UserID] = p.FullName + "\t" + p.Position + "\t" + p.DepartmentName + "\t" + p.ManagerID
+	}
+	data, err := s.store.BuildPrintFormHTML(r.Context(), actor, r.PathValue("id"), names)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) printFormDocx(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
+	people, err := s.auth.Directory(r.Context(), token)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	names := make(map[string]string, len(people))
+	for _, p := range people {
+		names[p.UserID] = p.FullName + "\t" + p.Position + "\t" + p.DepartmentName + "\t" + p.ManagerID
+	}
+	data, filename, err := s.store.BuildPrintFormDocx(r.Context(), actor, r.PathValue("id"), names)
 	if err != nil {
 		fail(w, err)
 		return

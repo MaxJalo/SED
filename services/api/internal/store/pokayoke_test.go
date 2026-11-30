@@ -79,12 +79,15 @@ func TestValidateFormatFields(t *testing.T) {
 
 func TestNoSelfVisaAndNoBlindPick(t *testing.T) {
 	for _, kind := range []string{"approval", "signing", "resolution", "review"} {
-		if err := checkNoSelfVisa(kind, "u-author", "u-author"); !errors.Is(err, ErrConflict) {
-			t.Fatalf("expected ErrConflict for self-visa on %s, got %v", kind, err)
+		if err := checkNoSelfVisa(kind, "u-author", "u-author"); err != nil {
+			t.Fatalf("self-visa on %s should pass and be auto-completed later, got %v", kind, err)
 		}
-		if err := checkNoSelfVisa(kind, "u-author", "u-other"); err != nil {
-			t.Fatalf("unexpected error for non-author on %s: %v", kind, err)
+		if selfVisaDoneState(kind) == "" {
+			t.Fatalf("expected a done state for %s", kind)
 		}
+	}
+	if selfVisaDoneState("signing") != "подписано" || selfVisaDoneState("approval") != "согласовано" {
+		t.Fatal("unexpected self-visa done states")
 	}
 	if err := checkNoSelfVisa("execution", "u-author", "u-author"); err != nil {
 		t.Fatalf("execution by author should be allowed, got %v", err)
@@ -129,5 +132,26 @@ func TestDecisionAndCloseToCaseGuards(t *testing.T) {
 	}
 	if err := canCloseToCase("Отклонён", nil, 0); err != nil {
 		t.Fatalf("expected closing rejected doc with 0 active tasks to succeed, got %v", err)
+	}
+}
+
+func TestCollectSourceLinks(t *testing.T) {
+	in := CreateInput{
+		SourceLink: &SourceLinkInput{FromDocumentID: " d1 ", LinkType: "основание"},
+		SourceLinks: []SourceLinkInput{
+			{FromDocumentID: "d1", LinkType: "основание"},
+			{FromDocumentID: "d2", LinkType: "приложение"},
+			{FromDocumentID: "   ", LinkType: "основание"},
+		},
+	}
+	got := collectSourceLinks(in)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 deduplicated links, got %d: %+v", len(got), got)
+	}
+	if got[0].FromDocumentID != "d1" || got[0].LinkType != "основание" {
+		t.Fatalf("unexpected first link: %+v", got[0])
+	}
+	if got[1].FromDocumentID != "d2" || got[1].LinkType != "приложение" {
+		t.Fatalf("unexpected second link: %+v", got[1])
 	}
 }

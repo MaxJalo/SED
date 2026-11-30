@@ -37,6 +37,21 @@ func DefaultWorkGridColumns() []WorkGridColumn {
 	}
 }
 
+func DefaultDocumentWorkGridColumns() []WorkGridColumn {
+	return []WorkGridColumn{
+		{Key: "executor", Label: "Исполнитель", Kind: "executor"},
+		{Key: "reviewer", Label: "Проверяющий", Kind: "reviewer"},
+		{Key: "task_text", Label: "Задача", Kind: "text"},
+	}
+}
+
+func defaultColumnsForOwner(ownerKind string) []WorkGridColumn {
+	if ownerKind == "document" {
+		return DefaultDocumentWorkGridColumns()
+	}
+	return DefaultWorkGridColumns()
+}
+
 func (s *Store) ensureGridAccess(ctx context.Context, actor Actor, ownerKind, ownerID string) error {
 	switch ownerKind {
 	case "document":
@@ -82,7 +97,7 @@ func (s *Store) GetWorkGrid(ctx context.Context, actor Actor, ownerKind, ownerID
 		return WorkGrid{
 			OwnerKind: ownerKind,
 			OwnerID:   ownerID,
-			Columns:   DefaultWorkGridColumns(),
+			Columns:   defaultColumnsForOwner(ownerKind),
 			Rows:      []map[string]any{},
 		}, nil
 	}
@@ -96,7 +111,7 @@ func (s *Store) GetWorkGrid(ctx context.Context, actor Actor, ownerKind, ownerID
 		UpdatedAt: updatedAt,
 	}
 	if err := json.Unmarshal(colsRaw, &grid.Columns); err != nil || len(grid.Columns) == 0 {
-		grid.Columns = DefaultWorkGridColumns()
+		grid.Columns = defaultColumnsForOwner(ownerKind)
 	}
 	if err := json.Unmarshal(rowsRaw, &grid.Rows); err != nil || grid.Rows == nil {
 		grid.Rows = []map[string]any{}
@@ -116,8 +131,17 @@ func (s *Store) SaveWorkGrid(
 	if err := s.ensureGridAccess(ctx, actor, ownerKind, ownerID); err != nil {
 		return WorkGrid{}, nil, err
 	}
+	if ownerKind == "document" {
+		doc, err := loadDocument(ctx, s.pool, ownerID, actor.UserID, actor.DepartmentCode)
+		if err != nil {
+			return WorkGrid{}, nil, err
+		}
+		if err := checkProtocolEditable(doc); err != nil {
+			return WorkGrid{}, nil, err
+		}
+	}
 	if len(columns) == 0 {
-		columns = DefaultWorkGridColumns()
+		columns = defaultColumnsForOwner(ownerKind)
 	}
 	if rows == nil {
 		rows = []map[string]any{}
@@ -217,6 +241,16 @@ func (s *Store) applyGridToDocumentRoute(
 
 	// Если маршрут ещё не запущен, разрешаем обновлять/добавлять шаги прямо из таблицы.
 	if !doc.RouteStarted {
+		if draftInputs, ok := buildDraftStepsFromAssignmentGrid(doc.RoutePath, rows); ok {
+			if len(draftInputs) == 0 {
+				return nil, nil, fmt.Errorf("%w: добавьте хотя бы одного исполнителя или проверяющего", ErrInvalid)
+			}
+			if _, err := s.EditDraftRouteSteps(ctx, actor, docID, draftInputs); err != nil {
+				return nil, nil, err
+			}
+			applied = append(applied, "обновлены поручения и проверяющие в маршруте")
+			return applied, allEffects, nil
+		}
 		var draftInputs []RouteStepEditInput
 		existingByID := map[string]RouteStepView{}
 		for _, s := range doc.RoutePath {
@@ -289,6 +323,28 @@ func (s *Store) applyGridToDocumentRoute(
 	}
 
 	for _, row := range rows {
+		if execID := strings.TrimSpace(strVal(row["executor_user_id"])); execID != "" {
+			revID := strings.TrimSpace(strVal(row["reviewer_user_id"]))
+			if revID != "" {
+				already := false
+				for _, t := range doc.RoutePath {
+					if t.Kind == "approval" && t.AssigneeUserID == revID && (t.TaskState == "назначена" || t.TaskState == "ожидает_подтверждения") {
+						already = true
+						break
+					}
+				}
+				if !already {
+					updated, eff, err := s.AddRouteParticipant(ctx, actor, colleagues, docID, "approval", revID)
+					if err != nil {
+						return applied, allEffects, err
+					}
+					doc = updated
+					allEffects = append(allEffects, eff...)
+					applied = append(applied, "добавлен проверяющий")
+				}
+			}
+			continue
+		}
 		role := strings.TrimSpace(strVal(row["role"]))
 		uid := strings.TrimSpace(strVal(row["user_id"]))
 		sid := strings.TrimSpace(strVal(row["step_id"]))
@@ -337,6 +393,109 @@ func (s *Store) applyGridToDocumentRoute(
 		}
 	}
 	return applied, allEffects, nil
+}
+
+func isGridGeneratedStep(s RouteStepView) bool {
+	if s.IsMandatory || !s.AddedByUser {
+		return false
+	}
+	capText := strings.TrimSpace(s.Caption)
+	return strings.HasPrefix(capText, "Поручение") || strings.HasPrefix(capText, "Проверка")
+}
+
+func buildDraftStepsFromAssignmentGrid(existingPath []RouteStepView, rows []map[string]any) ([]RouteStepEditInput, bool) {
+	isAssignmentMode := false
+	for _, r := range rows {
+		if _, ok := r["executor_user_id"]; ok {
+			isAssignmentMode = true
+			break
+		}
+		if _, ok := r["reviewer_user_id"]; ok {
+			isAssignmentMode = true
+			break
+		}
+		if _, ok := r["task_text"]; ok {
+			isAssignmentMode = true
+			break
+		}
+	}
+	if !isAssignmentMode {
+		return nil, false
+	}
+
+	var kept []RouteStepView
+	for _, s := range existingPath {
+		if !isGridGeneratedStep(s) {
+			kept = append(kept, s)
+		}
+	}
+
+	var execSteps []RouteStepEditInput
+	var revSteps []RouteStepEditInput
+	for _, r := range rows {
+		execID := strings.TrimSpace(strVal(r["executor_user_id"]))
+		revID := strings.TrimSpace(strVal(r["reviewer_user_id"]))
+		taskText := strings.TrimSpace(strVal(r["task_text"]))
+		if execID != "" {
+			capLabel := "Поручение"
+			if taskText != "" {
+				capLabel = "Поручение: " + taskText
+			}
+			execSteps = append(execSteps, RouteStepEditInput{
+				Kind:           "execution",
+				Caption:        capLabel,
+				DueDays:        3,
+				AssigneeUserID: execID,
+				IsBlocking:     true,
+				AddedByUser:    true,
+			})
+		}
+		if revID != "" {
+			capLabel := "Проверка поручения"
+			if taskText != "" {
+				capLabel = "Проверка: " + taskText
+			}
+			revSteps = append(revSteps, RouteStepEditInput{
+				Kind:           "approval",
+				Caption:        capLabel,
+				DueDays:        2,
+				AssigneeUserID: revID,
+				IsBlocking:     true,
+				AddedByUser:    true,
+			})
+		}
+	}
+
+	var out []RouteStepEditInput
+	order := 1
+	for _, s := range kept {
+		out = append(out, RouteStepEditInput{
+			StepID:         s.StepID,
+			OrderNo:        order,
+			Kind:           s.Kind,
+			Caption:        s.Caption,
+			DueDays:        s.DueDays,
+			AssigneeRole:   s.AssigneeRole,
+			AssigneeUserID: s.AssigneeUserID,
+			IsBlocking:     s.IsBlocking,
+			AddedByUser:    s.AddedByUser,
+		})
+		order++
+	}
+	if len(execSteps) > 0 {
+		execOrder := order
+		for i := range execSteps {
+			execSteps[i].OrderNo = execOrder
+			out = append(out, execSteps[i])
+		}
+		order++
+	}
+	for i := range revSteps {
+		revSteps[i].OrderNo = order
+		out = append(out, revSteps[i])
+		order++
+	}
+	return out, true
 }
 
 func strVal(v any) string {

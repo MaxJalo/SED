@@ -56,50 +56,71 @@ type Effect struct {
 }
 
 type Document struct {
-	ID                  string          `json:"id"`
-	TypeCode            string          `json:"type_code"`
-	TypeName            string          `json:"type_name"`
-	SubtypeCode         string          `json:"subtype_code,omitempty"`
-	SubtypeName         string          `json:"subtype_name,omitempty"`
-	BusinessDomain      string          `json:"business_domain"`
-	StreamKind          string          `json:"stream_kind"`
-	Title               string          `json:"title"`
-	Body                string          `json:"body"`
-	Status              string          `json:"status"`
-	Importance          string          `json:"importance"`
-	OrganizationCode    string          `json:"organization_code"`
-	AuthorUserID        string          `json:"author_user_id"`
-	AddresseeUserID     string          `json:"addressee_user_id,omitempty"`
-	AddresseeDepartment string          `json:"addressee_department_code,omitempty"`
-	CounterpartyName    string          `json:"counterparty_name,omitempty"`
-	CounterpartyINN     string          `json:"counterparty_inn,omitempty"`
-	ServiceName         string          `json:"service_name,omitempty"`
-	DueDate             *string         `json:"due_date,omitempty"`
-	Amount              *float64        `json:"amount,omitempty"`
-	RegNumber           *string         `json:"reg_number"`
-	RegDate             *time.Time      `json:"reg_date"`
-	CaseID              *string         `json:"case_id,omitempty"`
-	CaseLabel           string          `json:"case_label,omitempty"`
-	CompletedByAuthorAt *time.Time      `json:"completed_by_author_at,omitempty"`
-	CustomerContract    bool            `json:"customer_contract"`
-	OnecSyncStatus      string          `json:"onec_sync_status"`
-	RouteStarted        bool            `json:"route_started"`
-	RouteInstanceID     *string         `json:"route_instance_id"`
-	RouteStatus         *string         `json:"route_status"`
-	VersionID           string          `json:"version_id"`
-	VersionNumber       int             `json:"version_number"`
-	Bookmarked          bool            `json:"bookmarked,omitempty"`
-	BookmarkNote        string          `json:"bookmark_note,omitempty"`
-	Files               []FileInfo      `json:"files,omitempty"`
-	MyTasks             []TaskInfo      `json:"my_tasks,omitempty"`
-	RoutePath           []RouteStepView `json:"route_path,omitempty"`
-	Links               []DocumentLink  `json:"links,omitempty"`
-	CommentsReviews     []CommentReview `json:"comments_reviews,omitempty"`
-	PaperMovements      []PaperMovement `json:"paper_movements,omitempty"`
-	Tags                []TagInfo       `json:"tags,omitempty"`
-	Grants              []GrantInfo     `json:"grants,omitempty"`
-	AuditTrail          []AuditEntry    `json:"audit_trail,omitempty"`
-	CreatedAt           time.Time       `json:"created_at"`
+	ID                  string               `json:"id"`
+	TypeCode            string               `json:"type_code"`
+	TypeName            string               `json:"type_name"`
+	SubtypeCode         string               `json:"subtype_code,omitempty"`
+	SubtypeName         string               `json:"subtype_name,omitempty"`
+	BusinessDomain      string               `json:"business_domain"`
+	StreamKind          string               `json:"stream_kind"`
+	Title               string               `json:"title"`
+	Body                string               `json:"body"`
+	Status              string               `json:"status"`
+	Importance          string               `json:"importance"`
+	OrganizationCode    string               `json:"organization_code"`
+	AuthorUserID        string               `json:"author_user_id"`
+	AddresseeUserID     string               `json:"addressee_user_id,omitempty"`
+	AddresseeDepartment string               `json:"addressee_department_code,omitempty"`
+	CounterpartyName    string               `json:"counterparty_name,omitempty"`
+	CounterpartyINN     string               `json:"counterparty_inn,omitempty"`
+	ServiceName         string               `json:"service_name,omitempty"`
+	DueDate             *string              `json:"due_date,omitempty"`
+	ControlDueDate      *string              `json:"control_due_date,omitempty"`
+	ControlReminderOpen bool                 `json:"control_reminder_open,omitempty"`
+	DueApproverUserID   string               `json:"due_approver_user_id,omitempty"`
+	CanRequestDueShift  bool                 `json:"can_request_due_shift,omitempty"`
+	DueShiftTaskID      string               `json:"due_shift_task_id,omitempty"`
+	PeriodStart         *string              `json:"period_start,omitempty"`
+	PeriodEnd           *string              `json:"period_end,omitempty"`
+	Amount              *float64             `json:"amount,omitempty"`
+	RegNumber           *string              `json:"reg_number"`
+	RegDate             *time.Time           `json:"reg_date"`
+	CaseID              *string              `json:"case_id,omitempty"`
+	CaseLabel           string               `json:"case_label,omitempty"`
+	CompletedByAuthorAt *time.Time           `json:"completed_by_author_at,omitempty"`
+	CustomerContract    bool                 `json:"customer_contract"`
+	DirectionCode       string               `json:"direction_code"`
+	DirectionName       string               `json:"direction_name,omitempty"`
+	IsConfidential      bool                 `json:"is_confidential"`
+	ExternalNumber      string               `json:"external_number,omitempty"`
+	ExternalDate        *string              `json:"external_date,omitempty"`
+	DeliveryChannel     string               `json:"delivery_channel,omitempty"`
+	IsClaim             bool                 `json:"is_claim"`
+	TopicText           string               `json:"topic_text,omitempty"`
+	InstructedByUserID  string               `json:"instructed_by_user_id,omitempty"`
+	ValidUntil          *string              `json:"valid_until,omitempty"`
+	ProtocolData        map[string]any       `json:"protocol_data,omitempty"`
+	OnecSyncStatus      string               `json:"onec_sync_status"`
+	RouteStarted        bool                 `json:"route_started"`
+	RouteInstanceID     *string              `json:"route_instance_id"`
+	RouteStatus         *string              `json:"route_status"`
+	VersionID           string               `json:"version_id"`
+	VersionNumber       int                  `json:"version_number"`
+	Bookmarked          bool                 `json:"bookmarked,omitempty"`
+	BookmarkNote        string               `json:"bookmark_note,omitempty"`
+	BookmarkRemindAt    *string              `json:"bookmark_remind_at,omitempty"`
+	OrgSnapshot         *OrganizationProfile `json:"org_snapshot,omitempty"`
+	TargetDepartments   []string             `json:"target_departments,omitempty"`
+	Files               []FileInfo           `json:"files,omitempty"`
+	MyTasks             []TaskInfo           `json:"my_tasks,omitempty"`
+	RoutePath           []RouteStepView      `json:"route_path,omitempty"`
+	Links               []DocumentLink       `json:"links,omitempty"`
+	CommentsReviews     []CommentReview      `json:"comments_reviews,omitempty"`
+	PaperMovements      []PaperMovement      `json:"paper_movements,omitempty"`
+	Tags                []TagInfo            `json:"tags,omitempty"`
+	Grants              []GrantInfo          `json:"grants,omitempty"`
+	AuditTrail          []AuditEntry         `json:"audit_trail,omitempty"`
+	CreatedAt           time.Time            `json:"created_at"`
 }
 
 type RouteStepView struct {
@@ -119,6 +140,7 @@ type RouteStepView struct {
 	DeputyForUserID     string     `json:"deputy_for_user_id,omitempty"`
 	DelegatedFromUserID string     `json:"delegated_from_user_id,omitempty"`
 	RemarkAddressed     bool       `json:"remark_addressed,omitempty"`
+	AddedByUser         bool       `json:"added_by_user,omitempty"`
 	AcceptedAt          *time.Time `json:"accepted_at,omitempty"`
 	StageState          string     `json:"stage_state"` // "пройден" | "текущий" | "предстоит" | "пропущен" | "возврат_или_отказ"
 	TaskState           string     `json:"task_state,omitempty"`
@@ -137,6 +159,8 @@ type DocumentLink struct {
 	OtherRegNumber string    `json:"other_reg_number,omitempty"`
 	LinkType       string    `json:"link_type"`
 	CreatedAt      time.Time `json:"created_at"`
+	Depth          int       `json:"depth,omitempty"`
+	TowardDocID    string    `json:"toward_doc_id,omitempty"`
 }
 
 type CommentReview struct {
@@ -201,11 +225,13 @@ type AuditEntry struct {
 }
 
 type FileInfo struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	SizeBytes     int64  `json:"size_bytes"`
-	SHA256        string `json:"sha256"`
-	VersionNumber int    `json:"version_number"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	SizeBytes     int64    `json:"size_bytes"`
+	SHA256        string   `json:"sha256"`
+	VersionNumber int      `json:"version_number"`
+	UploadedBy    string   `json:"uploaded_by,omitempty"`
+	VisibleTo     []string `json:"visible_to,omitempty"`
 }
 
 type SubtypeInfo struct {
@@ -228,14 +254,29 @@ type GrantInfo struct {
 }
 
 type TaskSummary struct {
-	NewCount       int `json:"new_count"`
-	OverdueCount   int `json:"overdue_count"`
-	TotalToMe      int `json:"total_to_me"`
-	ForExecution   int `json:"for_execution"`
-	PendingConfirm int `json:"pending_confirm"`
-	OnControl      int `json:"on_control"`
-	FromMe         int `json:"from_me"`
-	Bookmarks      int `json:"bookmarks"`
+	NewCount             int `json:"new_count"`
+	OverdueCount         int `json:"overdue_count"`
+	TotalToMe            int `json:"total_to_me"`
+	ForExecution         int `json:"for_execution"`
+	PendingConfirm       int `json:"pending_confirm"`
+	OnControl            int `json:"on_control"`
+	FromMe               int `json:"from_me"`
+	Drafts               int `json:"drafts"`
+	Bookmarks            int `json:"bookmarks"`
+	PendingDueExtensions int `json:"pending_due_extensions"`
+}
+
+type HistoryItem struct {
+	ID         string    `json:"id"`
+	DocumentID string    `json:"document_id"`
+	Title      string    `json:"title"`
+	RegNumber  string    `json:"reg_number,omitempty"`
+	TypeName   string    `json:"type_name"`
+	Action     string    `json:"action"`
+	FromState  string    `json:"from_state,omitempty"`
+	ToState    string    `json:"to_state,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
+	At         time.Time `json:"at"`
 }
 
 type BookmarkItem struct {
@@ -244,6 +285,7 @@ type BookmarkItem struct {
 	Status     string    `json:"status"`
 	TypeName   string    `json:"type_name"`
 	NoteText   string    `json:"note_text"`
+	RemindAt   *string   `json:"remind_at,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -251,16 +293,21 @@ type RouteStepEditInput struct {
 	StepID         string `json:"step_id,omitempty"`
 	OrderNo        int    `json:"order_no"`
 	Kind           string `json:"kind"`
+	Caption        string `json:"caption,omitempty"`
 	DueDays        int    `json:"due_days"`
 	AssigneeRole   string `json:"assignee_role,omitempty"`
 	AssigneeUserID string `json:"assignee_user_id,omitempty"`
 	IsBlocking     bool   `json:"is_blocking"`
+	AddedByUser    bool   `json:"added_by_user,omitempty"`
 }
 
 type TaskInfo struct {
 	ID                  string     `json:"id"`
 	DocumentID          string     `json:"document_id,omitempty"`
 	Title               string     `json:"title,omitempty"`
+	TypeCode            string     `json:"type_code,omitempty"`
+	TypeName            string     `json:"type_name,omitempty"`
+	RegNumber           string     `json:"reg_number,omitempty"`
 	DocumentStatus      string     `json:"document_status,omitempty"`
 	AuthorUserID        string     `json:"author_user_id,omitempty"`
 	AssigneeUserID      string     `json:"assignee_user_id,omitempty"`
@@ -272,6 +319,8 @@ type TaskInfo struct {
 	AcceptedAt          *time.Time `json:"accepted_at,omitempty"`
 	StartedAt           *time.Time `json:"started_at,omitempty"`
 	PlanDueAt           *time.Time `json:"plan_due_at,omitempty"`
+	DecidedAt           *time.Time `json:"decided_at,omitempty"`
+	PendingDueExtension bool       `json:"pending_due_extension,omitempty"`
 }
 
 type ListPage struct {
@@ -360,6 +409,9 @@ func pickColleague(list []Colleague, org, role string) (string, bool) {
 }
 
 func streamKind(typeCode string) string {
+	if IsHRPersonnelOrder(typeCode) {
+		return "личный_состав"
+	}
 	switch typeCode {
 	case "входящий", "счет":
 		return "входящий"
@@ -413,6 +465,58 @@ func numberCode(typeCode, subtype string) (string, int) {
 		return "СЧ", 4
 	case "акт":
 		return "АКТ", 3
+	case "приказ_прием", "приказ_перевод", "приказ_отпуск", "приказ_командировка", "приказ_увольнение", "приказ_поощрение", "приказ_взыскание", "приказ_отгул_выходной", "приказ_отгул_без_сохранения":
+		return "ЛС", 3
+	case "заявление_отпуск", "заявление_отгул_выходной", "заявление_отгул_без_сохранения", "заявление_увольнение", "заявление_иное", "заявление_расчетный_листок", "заявление_банк":
+		return "З", 3
+	case "трудовой_договор":
+		return "ТД", 4
+	case "кадровое_допсоглашение":
+		return "ТДС", 3
+	case "соглашение_конфиденциальность":
+		return "СК", 3
+	case "стд_р":
+		return "СТД", 3
+	case "воинский_учет":
+		return "ВУ", 3
+	case "расчетный_листок":
+		return "РЛ", 4
+	case "согласие_пдн", "согласие_распространение_пдн":
+		return "ПДН", 4
+	case "лист_ознакомления_лна":
+		return "ЛО", 3
+	case "личное_дело":
+		return "ЛД", 4
+	case "пвтр":
+		return "ПВТР", 3
+	case "положение_пдн":
+		return "ППДН", 3
+	case "положение_оплата":
+		return "ПОТ", 3
+	case "штатное_расписание":
+		return "ШР", 3
+	case "график_отпусков":
+		return "ГО", 3
+	case "коллективный_договор":
+		return "КД", 3
+	case "табель":
+		return "ТБ", 3
+	case "график_сменности":
+		return "ГС", 3
+	case "книга_трудовых_книжек":
+		return "КТК", 3
+	case "журнал_трудовых_договоров":
+		return "ЖТД", 3
+	case "инструкция_от":
+		return "ИОТ", 3
+	case "соут":
+		return "СОУТ", 3
+	case "журнал_инструктажей":
+		return "ЖИ", 3
+	case "медосмотр":
+		return "МО", 3
+	case "несчастный_случай":
+		return "НС", 3
 	default:
 		return "ДОК", 4
 	}
@@ -456,6 +560,8 @@ func ensureJournal(ctx context.Context, tx pgx.Tx, org, kind string) (string, er
 		prefix, name = "ВХ", "Входящие"
 	case "исходящий":
 		prefix, name = "ИСХ", "Исходящие"
+	case "личный_состав":
+		prefix, name = "ЛС", "Приказы по личному составу"
 	}
 	var id string
 	err := tx.QueryRow(ctx, `

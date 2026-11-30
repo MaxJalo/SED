@@ -8,16 +8,17 @@ import (
 )
 
 type contourGrantView struct {
-	ID             string `json:"id"`
-	UserID         string `json:"user_id"`
-	DisplayName    string `json:"display_name"`
-	DepartmentName string `json:"department_name"`
-	Position       string `json:"position"`
-	BusinessDomain string `json:"business_domain"`
-	AccessLevel    string `json:"access_level"`
-	GrantedBy      string `json:"granted_by"`
-	CreatedAt      string `json:"created_at"`
-	UpdatedAt      string `json:"updated_at"`
+	ID             string   `json:"id"`
+	UserID         string   `json:"user_id"`
+	DisplayName    string   `json:"display_name"`
+	DepartmentName string   `json:"department_name"`
+	Position       string   `json:"position"`
+	BusinessDomain string   `json:"business_domain"`
+	AccessLevel    string   `json:"access_level"`
+	TypeCodes      []string `json:"type_codes,omitempty"`
+	GrantedBy      string   `json:"granted_by"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 func (s *Server) listContourGrants(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
@@ -46,6 +47,7 @@ func (s *Server) listContourGrants(w http.ResponseWriter, r *http.Request, actor
 			Position:       person.Position,
 			BusinessDomain: item.BusinessDomain,
 			AccessLevel:    item.AccessLevel,
+			TypeCodes:      item.TypeCodes,
 			GrantedBy:      item.GrantedBy,
 			CreatedAt:      item.CreatedAt,
 			UpdatedAt:      item.UpdatedAt,
@@ -77,13 +79,16 @@ func (s *Server) setContourGrant(w http.ResponseWriter, r *http.Request, actor s
 		fail(w, err)
 		return
 	}
+	s.forgetReader(body.UserID)
 	s.listContourGrants(w, r, actor, token)
 }
 
 func (s *Server) revokeContourGrant(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
-	if err := s.store.RevokeContourGrant(r.Context(), actor, r.PathValue("id")); err != nil {
+	userID, err := s.store.RevokeContourGrant(r.Context(), actor, r.PathValue("id"))
+	if err != nil {
 		fail(w, err)
 		return
 	}
+	s.forgetReader(userID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

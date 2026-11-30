@@ -40,6 +40,46 @@ func TestValidateTemplateStepsRejectsUnknownKind(t *testing.T) {
 	}
 }
 
+func TestClosingFollowUp(t *testing.T) {
+	vac := closingFollowUpFor("заявление_отпуск", "execution", "Оформление приказа в кадрах")
+	if vac.done || vac.kind != "acknowledgment" || vac.audience != "author" || vac.caption != closingAckCaption {
+		t.Fatalf("заявление должно завершаться ознакомлением автора: %+v", vac)
+	}
+	task := closingFollowUpFor("поручение", "execution", "")
+	if task.kind != "approval" || task.audience != "author" || task.caption != executionControlCaption {
+		t.Fatalf("поручение после исполнения ждёт контроль автора: %+v", task)
+	}
+	req := closingFollowUpFor("заявка", "execution", "")
+	if req.kind != "approval" || req.audience != "author" {
+		t.Fatalf("заявка после исполнения ждёт контроль автора: %+v", req)
+	}
+	afterControl := closingFollowUpFor("поручение", "approval", executionControlCaption)
+	if afterControl.kind != "acknowledgment" || afterControl.audience != "executor" {
+		t.Fatalf("после контроля ознакомление получает исполнитель: %+v", afterControl)
+	}
+	done := closingFollowUpFor("заявление_отпуск", "acknowledgment", closingAckCaption)
+	if !done.done {
+		t.Fatalf("повторное ознакомление не должно открывать новый этап")
+	}
+}
+
+func TestBindRouteStepIDsKeepsMandatoryApproval(t *testing.T) {
+	existing := []existingStepMeta{
+		{ID: "step-approval", OrderNo: 1, Kind: "approval", Mandatory: true, OrderLocked: true},
+		{ID: "step-hr", OrderNo: 2, Kind: "execution", Mandatory: true, OrderLocked: true},
+	}
+	got := bindRouteStepIDs(existing, []RouteStepEditInput{
+		{OrderNo: 1, Kind: "approval", AssigneeUserID: "boss"},
+		{OrderNo: 2, Kind: "execution", AssigneeUserID: "hr"},
+	})
+	if got[0].StepID != "step-approval" || got[1].StepID != "step-hr" {
+		t.Fatalf("обязательные шаги не сопоставились: %+v", got)
+	}
+	if err := validateRouteStepsEdit(existing, got); err != nil {
+		t.Fatalf("сохранение заявления не должно удалять согласование: %v", err)
+	}
+}
+
 func TestMergeRolesKeepsUniqueOrder(t *testing.T) {
 	got := MergeRoles([]string{"manager"}, []string{"read", "write", "read"})
 	want := []string{"manager", "read", "write"}

@@ -1,0 +1,50 @@
+services:
+  postgres:
+    mem_limit: 4096m
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - synchronous_commit=off
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=1GB
+      - -c
+      - checkpoint_timeout=15min
+
+  api:
+    mem_limit: 512m
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+
+  temp-auth:
+    mem_limit: 256m
+
+  worker:
+    mem_limit: 128m
+
+  reverse-proxy:
+    mem_limit: 256m
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    depends_on:
+      - api
+    volumes:
+      - ./deploy/reverse-proxy/nginx.main.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/reverse-proxy/nginx.perf.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/reverse-proxy/certs:/etc/nginx/certs:ro
+      - ./web/public:/usr/share/nginx/html:ro

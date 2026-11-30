@@ -45,12 +45,13 @@ func (s *Store) TasksSummary(ctx context.Context, actor Actor) (TaskSummary, err
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 		  COUNT(*) FILTER (WHERE t.assignee_user_id = $1 AND t.state = 'назначена' AND t.accepted_at IS NULL),
-		  COUNT(*) FILTER (WHERE t.assignee_user_id = $1 AND t.state = 'назначена' AND t.plan_due_at IS NOT NULL AND t.plan_due_at <= $3),
+		  COUNT(*) FILTER (WHERE t.assignee_user_id = $1 AND t.state = 'назначена' AND t.plan_due_at IS NOT NULL AND t.plan_due_at <= $3 AND NOT t.overdue_excused),
 		  COUNT(*) FILTER (WHERE t.assignee_user_id = $1 AND t.state = 'назначена'),
 		  COUNT(*) FILTER (WHERE t.assignee_user_id = $1 AND t.state = 'назначена' AND s.kind = 'execution'),
 		  COUNT(*) FILTER (WHERE d.author_user_id = $1 AND t.state = 'ожидает_подтверждения'),
 		  COUNT(*) FILTER (WHERE t.assignee_user_id <> $1 AND t.state IN ('назначена', 'ожидает_подтверждения')
-		    AND (d.author_user_id = $1 OR d.addressee_user_id = $1 OR ($4::bool AND t.plan_due_at IS NOT NULL))),
+		    AND (d.author_user_id = $1 OR d.addressee_user_id = $1 OR ($4::bool AND t.plan_due_at IS NOT NULL AND (d.is_confidential = false OR $5::bool)))
+		    AND NOT EXISTS (SELECT 1 FROM user_task_control_hidden utch WHERE utch.user_id = $1 AND utch.task_id = t.id)),
 		  COUNT(*) FILTER (WHERE d.author_user_id = $1 AND t.state IN ('назначена', 'ожидает_подтверждения'))
 		FROM step_tasks t
 		JOIN documents d ON d.id = t.document_id
@@ -67,10 +68,30 @@ func (s *Store) TasksSummary(ctx context.Context, actor Actor) (TaskSummary, err
 		          AND pt.state IN ('согласовано', 'подписано', 'исполнено', 'ознакомлен', 'пропущен')
 		      )
 		  )
-	`, actor.UserID, actor.OrganizationCode, deadline, actor.isController()).Scan(
+	`, actor.UserID, actor.OrganizationCode, deadline, actor.isController(), actor.has("admin")).Scan(
 		&sum.NewCount, &sum.OverdueCount, &sum.TotalToMe, &sum.ForExecution,
 		&sum.PendingConfirm, &sum.OnControl, &sum.FromMe,
 	)
+	if err != nil {
+		return sum, err
+	}
+	var reminders int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM control_reminders r
+		JOIN documents d ON d.id = r.document_id
+		WHERE r.assignee_user_id = $1 AND r.state = 'назначена' AND d.organization_code = $2
+	`, actor.UserID, actor.OrganizationCode).Scan(&reminders); err != nil {
+		return sum, err
+	}
+	sum.TotalToMe += reminders
+	err = s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM documents
+		WHERE organization_code = $2 AND author_user_id = $1
+		  AND route_started = false
+		  AND status NOT IN ('Закрыт (в деле)', 'Отклонён')
+	`, actor.UserID, actor.OrganizationCode).Scan(&sum.Drafts)
 	if err != nil {
 		return sum, err
 	}
@@ -80,6 +101,15 @@ func (s *Store) TasksSummary(ctx context.Context, actor Actor) (TaskSummary, err
 		JOIN documents d ON d.id = b.document_id
 		WHERE b.user_id = $1 AND d.organization_code = $2
 	`, actor.UserID, actor.OrganizationCode).Scan(&sum.Bookmarks)
+	if err != nil {
+		return sum, err
+	}
+	err = s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM due_extension_requests r
+		JOIN documents d ON d.id = r.document_id
+		WHERE r.approver_user_id = $1 AND d.organization_code = $2 AND r.status = 'ожидает'
+	`, actor.UserID, actor.OrganizationCode).Scan(&sum.PendingDueExtensions)
 	return sum, err
 }
 
@@ -176,7 +206,7 @@ func (s *Store) ConfirmExecutionTask(ctx context.Context, actor Actor, colleague
 			return Document{}, nil, err
 		}
 		if done {
-			more, err := advance(ctx, tx, doc, colleagues, routeID, orderNo)
+			more, err := continueAfterExecutionConfirmed(ctx, tx, doc, colleagues, routeID, orderNo)
 			if err != nil {
 				return Document{}, nil, err
 			}
@@ -188,6 +218,36 @@ func (s *Store) ConfirmExecutionTask(ctx context.Context, actor Actor, colleague
 	}
 	updated, err := loadDocument(ctx, s.pool, docID, actor.UserID, actor.DepartmentCode)
 	return updated, effects, err
+}
+
+func continueAfterExecutionConfirmed(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Colleague, routeID string, orderNo int) ([]Effect, error) {
+	var next *int
+	if err := tx.QueryRow(ctx, `
+		SELECT MIN(order_no) FROM route_steps WHERE route_id = $1::uuid AND order_no > $2
+	`, routeID, orderNo).Scan(&next); err != nil {
+		return nil, err
+	}
+	if next != nil {
+		return openOrder(ctx, tx, doc, colleagues, *next)
+	}
+	if executionControlledByAuthor(doc.TypeCode) {
+		executor, err := lastExecutor(ctx, tx, routeID)
+		if err != nil {
+			return nil, err
+		}
+		if executor == "" {
+			executor = doc.AuthorUserID
+		}
+		follow := closingFollowUp{kind: "acknowledgment", caption: closingAckCaption, audience: "executor", dueDays: 0, sla: false}
+		if err := insertClosingStep(ctx, tx, routeID, orderNo+1, follow, executor); err != nil {
+			return nil, err
+		}
+		if doc.RouteInstanceID == nil || *doc.RouteInstanceID == "" {
+			doc.RouteInstanceID = &routeID
+		}
+		return openOrder(ctx, tx, doc, colleagues, orderNo+1)
+	}
+	return finishOrOpenClosing(ctx, tx, doc, colleagues, routeID, orderNo)
 }
 
 func (s *Store) BatchDecide(ctx context.Context, actor Actor, colleagues []Colleague, taskIDs []string, decision, reason string) (int, []Effect, error) {
@@ -250,16 +310,75 @@ func validateRouteStepsEdit(existing []existingStepMeta, next []RouteStepEditInp
 			nextByID[s.StepID] = s
 		}
 	}
+	hasUserAdded := false
+	for _, s := range next {
+		if s.AddedByUser {
+			hasUserAdded = true
+			break
+		}
+	}
 	for _, ex := range existing {
 		in, ok := nextByID[ex.ID]
 		if ex.Mandatory && !ok {
 			return fmt.Errorf("%w: нельзя удалить обязательный шаг (%s)", ErrConflict, ex.Kind)
 		}
-		if ex.OrderLocked && ok && in.OrderNo != ex.OrderNo {
+		if ex.OrderLocked && !hasUserAdded && ok && in.OrderNo != ex.OrderNo {
 			return fmt.Errorf("%w: нельзя менять порядок заблокированного шага (%s)", ErrConflict, ex.Kind)
 		}
 	}
+	if hasUserAdded {
+		for i, exA := range existing {
+			if !exA.OrderLocked {
+				continue
+			}
+			inA, okA := nextByID[exA.ID]
+			if !okA {
+				continue
+			}
+			for j, exB := range existing {
+				if i == j || !exB.OrderLocked {
+					continue
+				}
+				inB, okB := nextByID[exB.ID]
+				if !okB {
+					continue
+				}
+				if exA.OrderNo < exB.OrderNo && inA.OrderNo >= inB.OrderNo {
+					return fmt.Errorf("%w: нельзя менять порядок заблокированного шага (%s)", ErrConflict, exA.Kind)
+				}
+			}
+		}
+	}
 	return nil
+}
+
+// bindRouteStepIDs подставляет id уже существующего шага, если клиент прислал тот же этап
+// без идентификатора. Иначе обязательный шаг шаблона выглядит удалённым.
+func bindRouteStepIDs(existing []existingStepMeta, steps []RouteStepEditInput) []RouteStepEditInput {
+	known := map[string]bool{}
+	for _, ex := range existing {
+		known[ex.ID] = true
+	}
+	claimed := map[string]bool{}
+	for i := range steps {
+		if steps[i].StepID != "" && known[steps[i].StepID] {
+			claimed[steps[i].StepID] = true
+		}
+	}
+	for i := range steps {
+		if steps[i].StepID != "" && known[steps[i].StepID] {
+			continue
+		}
+		for _, ex := range existing {
+			if claimed[ex.ID] || ex.Kind != steps[i].Kind || ex.OrderNo != steps[i].OrderNo {
+				continue
+			}
+			steps[i].StepID = ex.ID
+			claimed[ex.ID] = true
+			break
+		}
+	}
+	return steps
 }
 
 func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID string, steps []RouteStepEditInput) (Document, error) {
@@ -274,6 +393,9 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 	}
 	if doc.OrganizationCode != actor.OrganizationCode || (doc.AuthorUserID != actor.UserID && !actor.canEdit() && !actor.hasContour(doc.BusinessDomain, ContourLevelManage)) {
 		return Document{}, ErrForbidden
+	}
+	if err := checkProtocolEditable(doc); err != nil {
+		return Document{}, err
 	}
 	if doc.RouteStarted {
 		return Document{}, fmt.Errorf("%w: редактировать шаги конструктора можно только до старта маршрута", ErrConflict)
@@ -366,6 +488,7 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 	if err := exRows.Err(); err != nil {
 		return Document{}, err
 	}
+	steps = bindRouteStepIDs(existing, steps)
 
 	if err := validateRouteStepsEdit(existing, steps); err != nil {
 		return Document{}, err
@@ -391,9 +514,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 			keepIDs[sIn.StepID] = true
 			if _, err := tx.Exec(ctx, `
 				UPDATE route_steps
-				SET order_no = $2, kind = $3, due_days = $4, assignee_role = NULLIF($5, ''), assignee_user_id = NULLIF($6, ''), is_blocking = $7, sla_enabled = $7
+				SET order_no = $2, kind = $3, due_days = $4, assignee_role = NULLIF($5, ''), assignee_user_id = NULLIF($6, ''), is_blocking = $7, sla_enabled = $7,
+				    added_by_user = CASE WHEN $9::bool THEN true ELSE added_by_user END,
+				    caption = CASE WHEN $10 <> '' THEN $10 ELSE caption END
 				WHERE id = $1::uuid AND route_id = $8::uuid
-			`, sIn.StepID, sIn.OrderNo, sIn.Kind, due, sIn.AssigneeRole, sIn.AssigneeUserID, blocking, routeID); err != nil {
+			`, sIn.StepID, sIn.OrderNo, sIn.Kind, due, sIn.AssigneeRole, sIn.AssigneeUserID, blocking, routeID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption)); err != nil {
 				return Document{}, err
 			}
 		} else {
@@ -401,12 +526,12 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 			if err := tx.QueryRow(ctx, `
 				INSERT INTO route_steps (
 					id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
-					per_file_approval, is_mandatory, is_order_locked, kind, is_blocking, sla_enabled,
-					due_days, condition_rule, assignee_role, assignee_user_id
+					per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
+					due_days, condition_rule, assignee_role, assignee_user_id, added_by_user
 				)
-				VALUES (gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false, false, false, false, $3, $4, $4, $5, '', NULLIF($6, ''), NULLIF($7, ''))
+				VALUES (gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false, false, false, false, $3, $9, $4, $4, $5, '', NULLIF($6, ''), NULLIF($7, ''), $8)
 				RETURNING id::text
-			`, routeID, sIn.OrderNo, sIn.Kind, blocking, due, sIn.AssigneeRole, sIn.AssigneeUserID).Scan(&newID); err != nil {
+			`, routeID, sIn.OrderNo, sIn.Kind, blocking, due, sIn.AssigneeRole, sIn.AssigneeUserID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption)).Scan(&newID); err != nil {
 				return Document{}, err
 			}
 			keepIDs[newID] = true
@@ -444,6 +569,9 @@ func (s *Store) ApplyDraftRouteTemplate(ctx context.Context, actor Actor, docID,
 	}
 	if doc.OrganizationCode != actor.OrganizationCode || (doc.AuthorUserID != actor.UserID && !actor.canEdit() && !actor.hasContour(doc.BusinessDomain, ContourLevelManage)) {
 		return Document{}, ErrForbidden
+	}
+	if err := checkProtocolEditable(doc); err != nil {
+		return Document{}, err
 	}
 	if doc.RouteStarted {
 		return Document{}, fmt.Errorf("%w: маршрут уже запущен", ErrConflict)
@@ -510,6 +638,11 @@ func (s *Store) ApplyDraftRouteTemplate(ctx context.Context, actor Actor, docID,
 	if _, err := tx.Exec(ctx, `UPDATE routes SET template_id = $2::uuid, status = 'черновик' WHERE id = $1::uuid`, routeID, templateID); err != nil {
 		return Document{}, err
 	}
+	if doc.DirectionCode != "" {
+		if err := applyDirectionToDraftRoute(ctx, tx, routeID, doc.DirectionCode, doc.AuthorUserID); err != nil {
+			return Document{}, err
+		}
+	}
 	if err := writeAudit(ctx, tx, doc.ID, actor.UserID, "маршрут", "", "выбран_шаблон", templateType); err != nil {
 		return Document{}, err
 	}
@@ -521,7 +654,7 @@ func (s *Store) ApplyDraftRouteTemplate(ctx context.Context, actor Actor, docID,
 
 func (s *Store) ListBookmarks(ctx context.Context, actor Actor) ([]BookmarkItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT d.id::text, d.title, d.status, t.name, b.note_text, b.created_at
+		SELECT d.id::text, d.title, d.status, t.name, b.note_text, b.remind_at, b.created_at
 		FROM user_bookmarks b
 		JOIN documents d ON d.id = b.document_id
 		JOIN document_types t ON t.id = d.type_id
@@ -535,8 +668,13 @@ func (s *Store) ListBookmarks(ctx context.Context, actor Actor) ([]BookmarkItem,
 	var list []BookmarkItem
 	for rows.Next() {
 		var item BookmarkItem
-		if err := rows.Scan(&item.DocumentID, &item.Title, &item.Status, &item.TypeName, &item.NoteText, &item.CreatedAt); err != nil {
+		var remindAt *time.Time
+		if err := rows.Scan(&item.DocumentID, &item.Title, &item.Status, &item.TypeName, &item.NoteText, &remindAt, &item.CreatedAt); err != nil {
 			return nil, err
+		}
+		if remindAt != nil {
+			formatted := remindAt.Format("2006-01-02")
+			item.RemindAt = &formatted
 		}
 		list = append(list, item)
 	}
@@ -546,7 +684,7 @@ func (s *Store) ListBookmarks(ctx context.Context, actor Actor) ([]BookmarkItem,
 	return list, rows.Err()
 }
 
-func (s *Store) SaveBookmark(ctx context.Context, actor Actor, docID, note string) (Document, error) {
+func (s *Store) SaveBookmark(ctx context.Context, actor Actor, docID, note string, remindAt ...string) (Document, error) {
 	doc, err := loadDocument(ctx, s.pool, docID, actor.UserID, actor.DepartmentCode)
 	if err != nil {
 		return Document{}, err
@@ -554,11 +692,21 @@ func (s *Store) SaveBookmark(ctx context.Context, actor Actor, docID, note strin
 	if err := s.ensureRead(ctx, s.pool, actor, doc); err != nil {
 		return Document{}, err
 	}
+	var parsedRemind *time.Time
+	if len(remindAt) > 0 && strings.TrimSpace(remindAt[0]) != "" {
+		t, err := time.Parse("2006-01-02", strings.TrimSpace(remindAt[0]))
+		if err != nil {
+			return Document{}, fmt.Errorf("%w: дата напоминания должна быть в формате ГГГГ-ММ-ДД", ErrInvalid)
+		}
+		parsedRemind = &t
+	}
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO user_bookmarks (user_id, document_id, note_text)
-		VALUES ($1, $2::uuid, $3)
-		ON CONFLICT (user_id, document_id) DO UPDATE SET note_text = EXCLUDED.note_text
-	`, actor.UserID, docID, strings.TrimSpace(note)); err != nil {
+		INSERT INTO user_bookmarks (user_id, document_id, note_text, remind_at)
+		VALUES ($1, $2::uuid, $3, $4)
+		ON CONFLICT (user_id, document_id) DO UPDATE
+		SET note_text = EXCLUDED.note_text,
+		    remind_at = EXCLUDED.remind_at
+	`, actor.UserID, docID, strings.TrimSpace(note), parsedRemind); err != nil {
 		return Document{}, err
 	}
 	return loadDocument(ctx, s.pool, docID, actor.UserID, actor.DepartmentCode)

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Maxjalo/SED/services/api/internal/store"
@@ -31,16 +32,21 @@ func (s *Server) getMeeting(w http.ResponseWriter, r *http.Request, actor store.
 	writeJSON(w, http.StatusOK, ev)
 }
 
+type calendarEventBody struct {
+	Scope         string                      `json:"scope"`
+	Kind          string                      `json:"kind"`
+	Title         string                      `json:"title"`
+	Note          string                      `json:"note"`
+	Place         string                      `json:"place"`
+	StartsAt      string                      `json:"starts_at"`
+	EndsAt        string                      `json:"ends_at"`
+	RepeatRule    string                      `json:"repeat_rule"`
+	ProtocolDraft *store.MeetingProtocolDraft `json:"protocol_draft"`
+	WatchUserIDs  []string                    `json:"watch_user_ids"`
+}
+
 func (s *Server) createCalendarEvent(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
-	var body struct {
-		Scope    string `json:"scope"`
-		Kind     string `json:"kind"`
-		Title    string `json:"title"`
-		Note     string `json:"note"`
-		Place    string `json:"place"`
-		StartsAt string `json:"starts_at"`
-		EndsAt   string `json:"ends_at"`
-	}
+	var body calendarEventBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "некорректный JSON")
 		return
@@ -55,7 +61,18 @@ func (s *Server) createCalendarEvent(w http.ResponseWriter, r *http.Request, act
 		writeErr(w, http.StatusBadRequest, "окончание события в формате RFC3339")
 		return
 	}
-	event, err := s.store.CreateCalendarEvent(r.Context(), actor, body.Scope, body.Kind, body.Title, body.Note, body.Place, starts, ends)
+	event, err := s.store.CreateCalendarEvent(r.Context(), actor, store.CalendarEventInput{
+		Scope:         body.Scope,
+		Kind:          body.Kind,
+		Title:         body.Title,
+		Note:          body.Note,
+		Place:         body.Place,
+		StartsAt:      starts,
+		EndsAt:        ends,
+		RepeatRule:    body.RepeatRule,
+		ProtocolDraft: body.ProtocolDraft,
+		WatchUserIDs:  body.WatchUserIDs,
+	})
 	if err != nil {
 		fail(w, err)
 		return
@@ -64,15 +81,7 @@ func (s *Server) createCalendarEvent(w http.ResponseWriter, r *http.Request, act
 }
 
 func (s *Server) updateCalendarEvent(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
-	var body struct {
-		Scope    string `json:"scope"`
-		Kind     string `json:"kind"`
-		Title    string `json:"title"`
-		Note     string `json:"note"`
-		Place    string `json:"place"`
-		StartsAt string `json:"starts_at"`
-		EndsAt   string `json:"ends_at"`
-	}
+	var body calendarEventBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "некорректный JSON")
 		return
@@ -87,12 +96,48 @@ func (s *Server) updateCalendarEvent(w http.ResponseWriter, r *http.Request, act
 		writeErr(w, http.StatusBadRequest, "окончание события в формате RFC3339")
 		return
 	}
-	event, err := s.store.UpdateCalendarEvent(r.Context(), actor, r.PathValue("id"), body.Scope, body.Kind, body.Title, body.Note, body.Place, starts, ends)
+	event, err := s.store.UpdateCalendarEvent(r.Context(), actor, r.PathValue("id"), store.CalendarEventInput{
+		Scope:         body.Scope,
+		Kind:          body.Kind,
+		Title:         body.Title,
+		Note:          body.Note,
+		Place:         body.Place,
+		StartsAt:      starts,
+		EndsAt:        ends,
+		RepeatRule:    body.RepeatRule,
+		ProtocolDraft: body.ProtocolDraft,
+		WatchUserIDs:  body.WatchUserIDs,
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, event)
+}
+
+func (s *Server) calendarBusy(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	q := r.URL.Query()
+	dateStr := q.Get("date")
+	if dateStr == "" {
+		writeErr(w, http.StatusBadRequest, "укажите date в формате ГГГГ-ММ-ДД")
+		return
+	}
+	dayStart, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "date должна быть в формате ГГГГ-ММ-ДД")
+		return
+	}
+	dayEnd := dayStart.Add(24 * time.Hour)
+	var users []string
+	if raw := q.Get("users"); raw != "" {
+		users = strings.Split(raw, ",")
+	}
+	slots, err := s.store.BusySlots(r.Context(), actor, dayStart, dayEnd, users, q.Get("exclude"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": slots})
 }
 
 func (s *Server) deleteCalendarEvent(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {

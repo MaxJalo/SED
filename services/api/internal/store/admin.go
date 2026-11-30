@@ -26,6 +26,7 @@ var routeBasis = map[string]string{
 }
 
 type RouteTemplateStep struct {
+	ID            string `json:"id"`
 	OrderNo       int    `json:"order_no"`
 	ParallelGroup *int   `json:"parallel_group"`
 	Kind          string `json:"kind"`
@@ -33,6 +34,8 @@ type RouteTemplateStep struct {
 	AssigneeRole  string `json:"assignee_role"`
 	DueDays       int    `json:"due_days"`
 	Blocking      bool   `json:"blocking"`
+	IsMandatory   bool   `json:"is_mandatory"`
+	IsOrderLocked bool   `json:"is_order_locked"`
 }
 
 type RouteTemplate struct {
@@ -238,13 +241,13 @@ func (s *Store) SetUserPermissions(ctx context.Context, actor Actor, colleagues 
 	return tx.Commit(ctx)
 }
 
-func (s *Store) RevokeRole(ctx context.Context, actor Actor, grantID string) error {
+func (s *Store) RevokeRole(ctx context.Context, actor Actor, grantID string) (string, error) {
 	if !actor.has("admin") {
-		return ErrForbidden
+		return "", ErrForbidden
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback(ctx)
 	var userID, role string
@@ -254,24 +257,28 @@ func (s *Store) RevokeRole(ctx context.Context, actor Actor, grantID string) err
 		RETURNING user_id, role
 	`, grantID, actor.OrganizationCode).Scan(&userID, &role)
 	if err == pgx.ErrNoRows {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_log (id, document_id, user_id, action, reason)
 		VALUES (gen_random_uuid(), NULL, $1, 'роль', $2)
 	`, actor.UserID, "снята роль "+role+" у сотрудника "+userID); err != nil {
-		return err
+		return "", err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return userID, nil
 }
 
 func (s *Store) ListRouteTemplates(ctx context.Context, actor Actor) ([]RouteTemplate, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id::text, t.code, t.name,
-		       s.order_no, s.parallel_group, s.kind, COALESCE(s.caption, ''), COALESCE(s.assignee_role, ''), COALESCE(s.due_days, 2), s.is_blocking
+		       s.id::text, s.order_no, s.parallel_group, s.kind, COALESCE(s.caption, ''), COALESCE(s.assignee_role, ''), COALESCE(s.due_days, 2), s.is_blocking,
+		       s.is_mandatory, s.is_order_locked
 		FROM routes r
 		JOIN document_types t ON t.id = r.type_id
 		LEFT JOIN route_steps s ON s.route_id = r.id
@@ -286,12 +293,13 @@ func (s *Store) ListRouteTemplates(ctx context.Context, actor Actor) ([]RouteTem
 	var order []string
 	for rows.Next() {
 		var id, code, name string
+		var stepID *string
 		var orderNo *int
 		var parallel *int
 		var kind, caption, role *string
 		var due *int
-		var blocking *bool
-		if err := rows.Scan(&id, &code, &name, &orderNo, &parallel, &kind, &caption, &role, &due, &blocking); err != nil {
+		var blocking, mandatory, orderLocked *bool
+		if err := rows.Scan(&id, &code, &name, &stepID, &orderNo, &parallel, &kind, &caption, &role, &due, &blocking, &mandatory, &orderLocked); err != nil {
 			return nil, err
 		}
 		item := byID[id]
@@ -304,6 +312,15 @@ func (s *Store) ListRouteTemplates(ctx context.Context, actor Actor) ([]RouteTem
 			continue
 		}
 		step := RouteTemplateStep{OrderNo: *orderNo, ParallelGroup: parallel, Kind: *kind, DueDays: 2, Blocking: true}
+		if stepID != nil {
+			step.ID = *stepID
+		}
+		if mandatory != nil {
+			step.IsMandatory = *mandatory
+		}
+		if orderLocked != nil {
+			step.IsOrderLocked = *orderLocked
+		}
 		if caption != nil {
 			step.Caption = *caption
 		}

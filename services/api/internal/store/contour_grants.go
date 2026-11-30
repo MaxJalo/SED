@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -23,16 +24,18 @@ var validDomains = map[string]bool{
 	"производство": true,
 	"кб":           true,
 	"качество":     true,
+	"кадры":        true,
 }
 
 type ContourGrant struct {
-	ID             string `json:"id"`
-	UserID         string `json:"user_id"`
-	BusinessDomain string `json:"business_domain"`
-	AccessLevel    string `json:"access_level"`
-	GrantedBy      string `json:"granted_by"`
-	CreatedAt      string `json:"created_at"`
-	UpdatedAt      string `json:"updated_at"`
+	ID             string   `json:"id"`
+	UserID         string   `json:"user_id"`
+	BusinessDomain string   `json:"business_domain"`
+	AccessLevel    string   `json:"access_level"`
+	TypeCodes      []string `json:"type_codes,omitempty"`
+	GrantedBy      string   `json:"granted_by"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 func contourRank(level string) int {
@@ -78,6 +81,20 @@ func (a Actor) hasContour(domain, minLevel string) bool {
 	return contourRank(a.contourLevel(domain)) >= contourRank(minLevel)
 }
 
+func (a Actor) hasContourForType(domain, minLevel, typeCode string) bool {
+	if !a.hasContour(domain, minLevel) {
+		return false
+	}
+	if a.ContourTypeCodes == nil {
+		return true
+	}
+	allowed := a.ContourTypeCodes[domain]
+	if len(allowed) == 0 {
+		return true
+	}
+	return slices.Contains(allowed, typeCode)
+}
+
 func (a Actor) hasAnyContour(minLevel string) bool {
 	for _, level := range a.ContourLevels {
 		if contourRank(level) >= contourRank(minLevel) {
@@ -107,24 +124,34 @@ func (a Actor) domainsAtLeast(minLevel string) []string {
 }
 
 func (s *Store) UserContourGrants(ctx context.Context, userID, orgCode string) (map[string]string, error) {
+	levels, _, err := s.UserContourGrantsWithTypes(ctx, userID, orgCode)
+	return levels, err
+}
+
+func (s *Store) UserContourGrantsWithTypes(ctx context.Context, userID, orgCode string) (map[string]string, map[string][]string, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT business_domain, access_level
+		SELECT business_domain, access_level, COALESCE(type_codes, '{}')
 		FROM contour_grants
 		WHERE user_id = $1 AND organization_code = $2
 	`, userID, orgCode)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	out := map[string]string{}
+	typeMap := map[string][]string{}
 	for rows.Next() {
 		var domain, level string
-		if err := rows.Scan(&domain, &level); err != nil {
-			return nil, err
+		var typeCodes []string
+		if err := rows.Scan(&domain, &level, &typeCodes); err != nil {
+			return nil, nil, err
 		}
 		out[domain] = level
+		if len(typeCodes) > 0 {
+			typeMap[domain] = typeCodes
+		}
 	}
-	return out, rows.Err()
+	return out, typeMap, rows.Err()
 }
 
 func (s *Store) ListContourGrants(ctx context.Context, actor Actor) ([]ContourGrant, error) {
@@ -134,7 +161,7 @@ func (s *Store) ListContourGrants(ctx context.Context, actor Actor) ([]ContourGr
 	isAdmin := actor.has("admin")
 	allowedDomains := actor.domainsAtLeast(ContourLevelManage)
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text, user_id, business_domain, access_level, granted_by,
+		SELECT id::text, user_id, business_domain, access_level, COALESCE(type_codes, '{}'), granted_by,
 		       to_char(created_at, 'YYYY-MM-DD HH24:MI'),
 		       to_char(updated_at, 'YYYY-MM-DD HH24:MI')
 		FROM contour_grants
@@ -151,7 +178,7 @@ func (s *Store) ListContourGrants(ctx context.Context, actor Actor) ([]ContourGr
 		var item ContourGrant
 		if err := rows.Scan(
 			&item.ID, &item.UserID, &item.BusinessDomain, &item.AccessLevel,
-			&item.GrantedBy, &item.CreatedAt, &item.UpdatedAt,
+			&item.TypeCodes, &item.GrantedBy, &item.CreatedAt, &item.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -224,10 +251,10 @@ func (s *Store) SetContourGrant(ctx context.Context, actor Actor, colleagues []C
 	return tx.Commit(ctx)
 }
 
-func (s *Store) RevokeContourGrant(ctx context.Context, actor Actor, grantID string) error {
+func (s *Store) RevokeContourGrant(ctx context.Context, actor Actor, grantID string) (string, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback(ctx)
 	var userID, domain, prevLevel string
@@ -237,24 +264,27 @@ func (s *Store) RevokeContourGrant(ctx context.Context, actor Actor, grantID str
 		WHERE id = $1::uuid AND organization_code = $2
 	`, grantID, actor.OrganizationCode).Scan(&userID, &domain, &prevLevel)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !actor.canManageContour(domain) {
-		return ErrForbidden
+		return "", ErrForbidden
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM contour_grants WHERE id = $1::uuid`, grantID); err != nil {
-		return err
+		return "", err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_log (id, document_id, user_id, action, from_state, to_state, reason)
 		VALUES (gen_random_uuid(), NULL, $1, 'права', $2, '', $3)
 	`, actor.UserID, prevLevel, "снят контур "+domain+" у "+userID); err != nil {
-		return err
+		return "", err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return userID, nil
 }
 
 func (s *Store) DepartmentHeadInDomain(ctx context.Context, orgCode, domain string, list []Colleague, departmentCode string) string {

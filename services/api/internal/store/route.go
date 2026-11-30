@@ -65,10 +65,14 @@ func isSelfVisaStep(kind string) bool {
 }
 
 func checkNoSelfVisa(kind, authorID, candidateID string) error {
-	if candidateID != "" && authorID != "" && candidateID == authorID && isSelfVisaStep(kind) {
-		return fmt.Errorf("%w: автор не может визировать, рассматривать или подписывать собственный документ", ErrConflict)
-	}
 	return nil
+}
+
+func selfVisaDoneState(kind string) string {
+	if kind == "signing" {
+		return "подписано"
+	}
+	return "согласовано"
 }
 
 func cloneDraftRouteOnCreate(ctx context.Context, tx pgx.Tx, docID, typeCode, authorID, addresseeUserID string, colleagues []Colleague) error {
@@ -152,6 +156,8 @@ func validateDocumentStart(ctx context.Context, tx pgx.Tx, doc Document, colleag
 		AddresseeDepartment: doc.AddresseeDepartment,
 		CounterpartyName:    doc.CounterpartyName,
 		ServiceName:         doc.ServiceName,
+		PeriodStart:         deref(doc.PeriodStart),
+		PeriodEnd:           deref(doc.PeriodEnd),
 	}); err != nil {
 		return err
 	}
@@ -204,6 +210,9 @@ func validateDocumentStart(ctx context.Context, tx pgx.Tx, doc Document, colleag
 		return err
 	}
 	for _, step := range steps {
+		if step.AssigneeRole == "department_ack" {
+			continue
+		}
 		assignee, err := resolveStepAssignee(step, doc, colleagues)
 		if err != nil {
 			return err
@@ -291,7 +300,18 @@ func startRoute(ctx context.Context, tx pgx.Tx, actor Actor, doc Document, colle
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(MIN(order_no), 0) FROM route_steps WHERE route_id = $1::uuid`, instanceID).Scan(&first); err != nil {
 		return nil, err
 	}
-	return openOrder(ctx, tx, doc, colleagues, first)
+	effects, err := openOrder(ctx, tx, doc, colleagues, first)
+	if err != nil {
+		return nil, err
+	}
+	if doc.TypeCode == "приказ_прием" {
+		onboarding, err := assignHireOnboardingAcks(ctx, tx, doc)
+		if err != nil {
+			return nil, err
+		}
+		effects = append(effects, onboarding...)
+	}
+	return effects, nil
 }
 
 func recallRoute(ctx context.Context, tx pgx.Tx, actor Actor, doc Document, reason string) error {
@@ -369,15 +389,15 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 	}
 	defer tx.Rollback(ctx)
 
-	var docID, kind, state, routeID string
+	var docID, kind, state, routeID, stepID string
 	var stopOnReject, blocking bool
 	var orderNo int
 	err = tx.QueryRow(ctx, `
-		SELECT t.document_id::text, t.state, s.kind, s.route_id::text, s.order_no, s.stop_on_reject, s.is_blocking
+		SELECT t.document_id::text, t.state, s.kind, s.route_id::text, s.order_no, s.stop_on_reject, s.is_blocking, s.id::text
 		FROM step_tasks t
 		JOIN route_steps s ON s.id = t.step_id
 		WHERE t.id = $1::uuid AND t.assignee_user_id = $2
-	`, taskID, actor.UserID).Scan(&docID, &state, &kind, &routeID, &orderNo, &stopOnReject, &blocking)
+	`, taskID, actor.UserID).Scan(&docID, &state, &kind, &routeID, &orderNo, &stopOnReject, &blocking, &stepID)
 	if err != nil {
 		return Document{}, nil, ErrNotFound
 	}
@@ -419,7 +439,7 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 			}
 		}
 	}
-	if kind == "execution" && in.Decision == "approve" && doc.AuthorUserID != actor.UserID {
+	if kind == "execution" && in.Decision == "approve" && doc.AuthorUserID != actor.UserID && executionControlledByAuthor(doc.TypeCode) {
 		nextState = "ожидает_подтверждения"
 	}
 	if _, err := tx.Exec(ctx, `
@@ -443,6 +463,9 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 			effects, err = reopenResolution(ctx, tx, doc, colleagues, routeID)
 		} else if stopOnReject {
 			err = stopDocument(ctx, tx, actor, doc, routeID, "Отклонён", in.Reason)
+			if err == nil && kind == "approval" {
+				err = excuseMaterialOverdue(ctx, tx, doc)
+			}
 		} else if err = clearGroup(ctx, tx, routeID, orderNo, false); err == nil {
 			effects, err = advance(ctx, tx, doc, colleagues, routeID, orderNo)
 		}
@@ -455,8 +478,19 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 			if doc.CustomerContract {
 				effects = append(effects, Effect{Kind: "external_order", DocumentID: doc.ID, AuthorID: doc.AuthorUserID, Title: doc.Title, RegNumber: deref(doc.RegNumber)})
 			}
+			linkedEffects, linkErr := completeLinkedHRRequests(ctx, tx, actor, doc)
+			if linkErr != nil {
+				return Document{}, nil, linkErr
+			}
+			effects = append(effects, linkedEffects...)
 		}
 		if kind == "execution" && in.Decision == "approve" {
+			if err = closeExecutionSiblings(ctx, tx, stepID, taskID); err != nil {
+				return Document{}, nil, err
+			}
+			if err = closeControlReminder(ctx, tx, doc.ID); err != nil {
+				return Document{}, nil, err
+			}
 			if _, err = tx.Exec(ctx, `UPDATE documents SET status = 'На исполнении', updated_at = now() WHERE id = $1::uuid`, doc.ID); err != nil {
 				return Document{}, nil, err
 			}
@@ -542,6 +576,12 @@ func decisionState(kind string, in Decision) (string, error) {
 		if in.Decision == "approve" {
 			return "исполнено", nil
 		}
+		if in.Decision == "return" {
+			if strings.TrimSpace(in.Reason) == "" {
+				return "", fmt.Errorf("%w: возврат требует пометку о неверном заполнении", ErrInvalid)
+			}
+			return "замечания", nil
+		}
 	case "acknowledgment":
 		if in.Decision == "ack" {
 			return "ознакомлен", nil
@@ -603,10 +643,215 @@ func advance(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Colleagu
 		return nil, err
 	}
 	if next == nil {
-		_, err := tx.Exec(ctx, `UPDATE routes SET status = 'завершён' WHERE id = $1::uuid AND status = 'идёт'`, routeID)
-		return nil, err
+		return finishOrOpenClosing(ctx, tx, doc, colleagues, routeID, orderNo)
 	}
 	return openOrder(ctx, tx, doc, colleagues, *next)
+}
+
+const (
+	closingAckCaption       = "Ознакомление о завершении"
+	executionControlCaption = "Контроль исполнения"
+)
+
+func executionControlledByAuthor(typeCode string) bool {
+	switch typeCode {
+	case "поручение", "заявка":
+		return true
+	default:
+		return false
+	}
+}
+
+type closingFollowUp struct {
+	done     bool
+	kind     string
+	caption  string
+	audience string // author | executor
+	dueDays  int
+	sla      bool
+}
+
+func closingFollowUpFor(typeCode, finishedKind, finishedCaption string) closingFollowUp {
+	if finishedKind == "acknowledgment" && finishedCaption == closingAckCaption {
+		return closingFollowUp{done: true}
+	}
+	if executionControlledByAuthor(typeCode) && finishedKind == "execution" {
+		return closingFollowUp{kind: "approval", caption: executionControlCaption, audience: "author", dueDays: 2, sla: true}
+	}
+	if finishedKind == "approval" && finishedCaption == executionControlCaption {
+		return closingFollowUp{kind: "acknowledgment", caption: closingAckCaption, audience: "executor", dueDays: 0, sla: false}
+	}
+	return closingFollowUp{kind: "acknowledgment", caption: closingAckCaption, audience: "author", dueDays: 0, sla: false}
+}
+
+func finishOrOpenClosing(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Colleague, routeID string, orderNo int) ([]Effect, error) {
+	var openTasks int
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*) FROM step_tasks
+		WHERE document_id = $1::uuid AND state IN ('назначена', 'ожидает_подтверждения')
+	`, doc.ID).Scan(&openTasks); err != nil {
+		return nil, err
+	}
+	if openTasks > 0 {
+		return nil, nil
+	}
+	kind, caption, err := finishedStepSignature(ctx, tx, routeID, orderNo)
+	if err != nil {
+		return nil, err
+	}
+	follow := closingFollowUpFor(doc.TypeCode, kind, caption)
+	if follow.done {
+		return markRouteFinished(ctx, tx, doc, routeID)
+	}
+	assignee := doc.AuthorUserID
+	if follow.audience == "executor" {
+		assignee, err = lastExecutor(ctx, tx, routeID)
+		if err != nil {
+			return nil, err
+		}
+		if assignee == "" {
+			assignee = doc.AuthorUserID
+		}
+	}
+	if err := insertClosingStep(ctx, tx, routeID, orderNo+1, follow, assignee); err != nil {
+		return nil, err
+	}
+	if doc.RouteInstanceID == nil || *doc.RouteInstanceID == "" {
+		doc.RouteInstanceID = &routeID
+	}
+	return openOrder(ctx, tx, doc, colleagues, orderNo+1)
+}
+
+func finishedStepSignature(ctx context.Context, tx pgx.Tx, routeID string, orderNo int) (string, string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT kind, COALESCE(caption, '')
+		FROM route_steps
+		WHERE route_id = $1::uuid AND order_no = $2
+	`, routeID, orderNo)
+	if err != nil {
+		return "", "", err
+	}
+	defer rows.Close()
+	var kind, caption string
+	for rows.Next() {
+		var k, c string
+		if err := rows.Scan(&k, &c); err != nil {
+			return "", "", err
+		}
+		if k == "acknowledgment" && c == closingAckCaption {
+			return k, c, rows.Err()
+		}
+		if k == "approval" && c == executionControlCaption {
+			kind, caption = k, c
+			continue
+		}
+		if kind == "" || (k == "execution" && kind != "approval") {
+			kind, caption = k, c
+		}
+	}
+	return kind, caption, rows.Err()
+}
+
+func lastExecutor(ctx context.Context, tx pgx.Tx, routeID string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `
+		SELECT t.assignee_user_id
+		FROM step_tasks t
+		JOIN route_steps s ON s.id = t.step_id
+		WHERE s.route_id = $1::uuid AND s.kind = 'execution' AND t.state = 'исполнено'
+		ORDER BY s.order_no DESC, t.decided_at DESC NULLS LAST
+		LIMIT 1
+	`, routeID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+func insertClosingStep(ctx context.Context, tx pgx.Tx, routeID string, orderNo int, follow closingFollowUp, assignee string) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO route_steps (
+			id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
+			per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
+			due_days, condition_rule, assignee_role, assignee_user_id, added_by_user
+		) VALUES (
+			gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false,
+			false, false, false, $3, $4, true, $5,
+			$6, '', '', NULLIF($7, ''), false
+		)
+	`, routeID, orderNo, follow.kind, follow.caption, follow.sla, follow.dueDays, assignee)
+	return err
+}
+
+func markRouteFinished(ctx context.Context, tx pgx.Tx, doc Document, routeID string) ([]Effect, error) {
+	if _, err := tx.Exec(ctx, `UPDATE routes SET status = 'завершён' WHERE id = $1::uuid AND status = 'идёт'`, routeID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE documents
+		SET status = 'Исполнен', completed_by_author_at = COALESCE(completed_by_author_at, now()), updated_at = now()
+		WHERE id = $1::uuid AND status NOT IN ('Отклонён', 'Закрыт (в деле)')
+	`, doc.ID); err != nil {
+		return nil, err
+	}
+	if doc.Status != "Исполнен" && doc.Status != "Отклонён" && doc.Status != "Закрыт (в деле)" {
+		if err := writeAudit(ctx, tx, doc.ID, doc.AuthorUserID, "переход", doc.Status, "Исполнен", closingAckCaption); err != nil {
+			return nil, err
+		}
+	}
+	return nil, nil
+}
+
+func (s *Store) resumeHangingClosure(ctx context.Context, doc Document) (bool, error) {
+	if doc.RouteInstanceID == nil || *doc.RouteInstanceID == "" || executionControlledByAuthor(doc.TypeCode) {
+		return false, nil
+	}
+	if doc.Status == "Отклонён" || doc.Status == "Закрыт (в деле)" || doc.Status == "Исполнен" {
+		return false, nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var taskID string
+	var orderNo int
+	err = tx.QueryRow(ctx, `
+		SELECT t.id::text, s.order_no
+		FROM step_tasks t
+		JOIN route_steps s ON s.id = t.step_id
+		WHERE t.document_id = $1::uuid AND t.state = 'ожидает_подтверждения' AND s.kind = 'execution'
+		ORDER BY s.order_no DESC
+		LIMIT 1
+	`, doc.ID).Scan(&taskID, &orderNo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var later int
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*) FROM route_steps WHERE route_id = $1::uuid AND order_no > $2
+	`, *doc.RouteInstanceID, orderNo).Scan(&later); err != nil {
+		return false, err
+	}
+	if later > 0 {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE step_tasks SET state = 'исполнено', decided_at = COALESCE(decided_at, now()) WHERE id = $1::uuid
+	`, taskID); err != nil {
+		return false, err
+	}
+	routeID := *doc.RouteInstanceID
+	if _, err := finishOrOpenClosing(ctx, tx, doc, nil, routeID, orderNo); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func blockingGroupDone(ctx context.Context, tx pgx.Tx, routeID string, orderNo int) (bool, error) {
@@ -676,6 +921,30 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 	var effects []Effect
 	blocking := false
 	for _, step := range steps {
+		if step.AssigneeRole == "department_ack" {
+			assignees := resolveHRDepartmentAckAssignees(doc, colleagues)
+			for _, u := range assignees {
+				var taskID string
+				if err := tx.QueryRow(ctx, `
+					INSERT INTO step_tasks (id, step_id, document_id, version_id, assignee_user_id, deputy_for_user_id, state, started_at, plan_due_at)
+					SELECT gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, $4, '', 'назначена', now(), NULL
+					WHERE NOT EXISTS (
+						SELECT 1 FROM step_tasks WHERE step_id = $1::uuid AND assignee_user_id = $4 AND state = 'назначена'
+					)
+					RETURNING id::text
+				`, step.ID, doc.ID, doc.VersionID, u).Scan(&taskID); err == nil && taskID != "" {
+					effects = append(effects, Effect{
+						Kind: "notification", DocumentID: doc.ID, TaskID: taskID, AssigneeID: u, Title: doc.Title,
+					})
+				} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return nil, err
+				}
+			}
+			if step.Blocking && len(assignees) > 0 {
+				blocking = true
+			}
+			continue
+		}
 		assignee, err := resolveStepAssignee(step, doc, colleagues)
 		if err != nil {
 			return nil, err
@@ -706,6 +975,16 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 		} else if ok && !(isSelfVisaStep(step.Kind) && dep == doc.AuthorUserID) {
 			deputyFor = assignee
 			assignee = dep
+		}
+
+		if isSelfVisaStep(step.Kind) && assignee == doc.AuthorUserID {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO step_tasks (id, step_id, document_id, version_id, assignee_user_id, state, started_at, decided_at, comment)
+				VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, $4, $5, now(), now(), 'этап автора пройден')
+			`, step.ID, doc.ID, doc.VersionID, assignee, selfVisaDoneState(step.Kind)); err != nil {
+				return nil, err
+			}
+			continue
 		}
 
 		var due *time.Time
@@ -831,7 +1110,7 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor string, urgent bool, tab string) (struct {
+func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor string, urgent bool, tab string, includeCompleted ...bool) (struct {
 	Items      []TaskInfo `json:"items"`
 	NextCursor string     `json:"next_cursor,omitempty"`
 }, error) {
@@ -848,6 +1127,7 @@ func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor st
 	if tab == "" {
 		tab = "to_me"
 	}
+	showDone := len(includeCompleted) > 0 && includeCompleted[0]
 	cursorTime, cursorID, err := DecodeCursor(cursor)
 	if err != nil {
 		return page, err
@@ -856,48 +1136,84 @@ func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor st
 	var tabSQL string
 	switch tab {
 	case "to_me":
-		tabSQL = "t.assignee_user_id = $1 AND t.state = 'назначена'"
+		if showDone {
+			tabSQL = "t.assignee_user_id = $1 AND t.state <> 'снята'"
+		} else {
+			tabSQL = "t.assignee_user_id = $1 AND t.state = 'назначена'"
+		}
 	case "execution":
-		tabSQL = "t.assignee_user_id = $1 AND t.state = 'назначена' AND s.kind = 'execution'"
+		if showDone {
+			tabSQL = "t.assignee_user_id = $1 AND t.state <> 'снята' AND s.kind = 'execution'"
+		} else {
+			tabSQL = "t.assignee_user_id = $1 AND t.state = 'назначена' AND s.kind = 'execution'"
+		}
 	case "pending_confirm":
 		tabSQL = "d.author_user_id = $1 AND t.state = 'ожидает_подтверждения'"
 	case "on_control":
-		tabSQL = `t.assignee_user_id <> $1 AND t.state IN ('назначена', 'ожидает_подтверждения')
-			AND (d.author_user_id = $1 OR d.addressee_user_id = $1 OR ($7::bool AND t.plan_due_at IS NOT NULL))`
+		stateCond := "t.state IN ('назначена', 'ожидает_подтверждения')"
+		if showDone {
+			stateCond = "t.state <> 'снята'"
+		}
+		tabSQL = `t.assignee_user_id <> $1 AND ` + stateCond + `
+			AND (d.author_user_id = $1 OR d.addressee_user_id = $1 OR ($7::bool AND t.plan_due_at IS NOT NULL AND (d.is_confidential = false OR $9::bool)))
+			AND NOT EXISTS (SELECT 1 FROM user_task_control_hidden utch WHERE utch.user_id = $1 AND utch.task_id = t.id)`
 	case "from_me":
-		tabSQL = "d.author_user_id = $1 AND t.state IN ('назначена', 'ожидает_подтверждения')"
+		if showDone {
+			tabSQL = "d.author_user_id = $1 AND t.state <> 'снята'"
+		} else {
+			tabSQL = "d.author_user_id = $1 AND t.state IN ('назначена', 'ожидает_подтверждения')"
+		}
+	case "done":
+		tabSQL = "t.assignee_user_id = $1 AND t.state IN ('исполнено', 'согласовано', 'подписано', 'ознакомлен', 'пропущен', 'отклонено', 'замечания')"
+	case "drafts":
+		drafts, err := s.unstartedAuthorDocs(ctx, actor)
+		if err != nil {
+			return page, err
+		}
+		if drafts == nil {
+			drafts = []TaskInfo{}
+		}
+		page.Items = drafts
+		return page, nil
 	default:
 		return page, fmt.Errorf("%w: неизвестная вкладка задач", ErrInvalid)
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id::text, t.document_id::text, d.title, d.status, d.author_user_id,
+		SELECT t.id::text, t.document_id::text, d.title, dt.code, dt.name, COALESCE(d.reg_number, ''), d.status, d.author_user_id,
 		       t.assignee_user_id, t.deputy_for_user_id, t.delegated_from_user_id,
-		       s.kind, t.state, COALESCE(t.comment, ''), t.accepted_at, t.plan_due_at, t.started_at
+		       s.kind, t.state, COALESCE(t.comment, ''), t.accepted_at, t.plan_due_at, t.decided_at,
+		       EXISTS (SELECT 1 FROM due_extension_requests der WHERE der.task_id = t.id AND der.status = 'ожидает'),
+		       COALESCE(t.started_at, d.created_at)
 		FROM step_tasks t
 		JOIN documents d ON d.id = t.document_id
+		JOIN document_types dt ON dt.id = d.type_id
 		JOIN route_steps s ON s.id = t.step_id
 		WHERE d.organization_code = $2
 		  AND ($7::bool OR NOT $7::bool)
+		  AND ($9::bool OR NOT $9::bool)
 		  AND `+tabSQL+`
-		  AND NOT EXISTS (
-		    SELECT 1 FROM route_steps prev
-		    WHERE prev.route_id = s.route_id
-		      AND prev.order_no < s.order_no
-		      AND prev.is_blocking
-		      AND NOT EXISTS (
-		        SELECT 1 FROM step_tasks pt
-		        WHERE pt.step_id = prev.id
-		          AND pt.state IN ('согласовано', 'подписано', 'исполнено', 'ознакомлен', 'пропущен')
-		      )
+		  AND (
+		    t.state NOT IN ('назначена', 'ожидает_подтверждения')
+		    OR NOT EXISTS (
+		      SELECT 1 FROM route_steps prev
+		      WHERE prev.route_id = s.route_id
+		        AND prev.order_no < s.order_no
+		        AND prev.is_blocking
+		        AND NOT EXISTS (
+		          SELECT 1 FROM step_tasks pt
+		          WHERE pt.step_id = prev.id
+		            AND pt.state IN ('согласовано', 'подписано', 'исполнено', 'ознакомлен', 'пропущен')
+		        )
+		    )
 		  )
-		  AND ($3::bool = false OR (t.plan_due_at IS NOT NULL AND t.plan_due_at <= $4))
+		  AND ($3::bool = false OR (t.plan_due_at IS NOT NULL AND t.plan_due_at <= $4 AND NOT t.overdue_excused))
 		  AND (
 		    $5::timestamptz IS NULL
-		    OR (t.started_at, t.id) < ($5::timestamptz, $6::uuid)
+		    OR (COALESCE(t.started_at, d.created_at), t.id) < ($5::timestamptz, $6::uuid)
 		  )
-		ORDER BY t.started_at DESC, t.id DESC
+		ORDER BY COALESCE(t.started_at, d.created_at) DESC, t.id DESC
 		LIMIT $8
-	`, actor.UserID, actor.OrganizationCode, urgent, deadline, nullTime(cursorTime), nullUUID(cursorID), actor.isController(), limit+1)
+	`, actor.UserID, actor.OrganizationCode, urgent, deadline, nullTime(cursorTime), nullUUID(cursorID), actor.isController(), limit+1, actor.has("admin"))
 	if err != nil {
 		return page, err
 	}
@@ -910,9 +1226,10 @@ func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor st
 	for rows.Next() {
 		var item stamped
 		if err := rows.Scan(
-			&item.task.ID, &item.task.DocumentID, &item.task.Title, &item.task.DocumentStatus, &item.task.AuthorUserID,
+			&item.task.ID, &item.task.DocumentID, &item.task.Title, &item.task.TypeCode, &item.task.TypeName, &item.task.RegNumber, &item.task.DocumentStatus, &item.task.AuthorUserID,
 			&item.task.AssigneeUserID, &item.task.DeputyForUserID, &item.task.DelegatedFromUserID,
-			&item.task.Kind, &item.task.State, &item.task.Comment, &item.task.AcceptedAt, &item.task.PlanDueAt, &item.at,
+			&item.task.Kind, &item.task.State, &item.task.Comment, &item.task.AcceptedAt, &item.task.PlanDueAt, &item.task.DecidedAt,
+			&item.task.PendingDueExtension, &item.at,
 		); err != nil {
 			return page, err
 		}
@@ -927,10 +1244,120 @@ func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor st
 	for _, item := range all {
 		page.Items = append(page.Items, item.task)
 	}
+	if tab == "to_me" && !urgent && !showDone && cursor == "" {
+		reminders, err := s.openControlReminders(ctx, actor, time.Time{}, "", limit)
+		if err != nil {
+			return page, err
+		}
+		if len(reminders) > 0 {
+			page.Items = append(reminders, page.Items...)
+			if len(page.Items) > limit {
+				last := page.Items[limit-1]
+				page.Items = page.Items[:limit]
+				started := time.Time{}
+				if last.StartedAt != nil {
+					started = *last.StartedAt
+				}
+				page.NextCursor = encodeCursor(started, last.ID)
+			}
+		}
+	}
 	if page.Items == nil {
 		page.Items = []TaskInfo{}
 	}
 	return page, rows.Err()
+}
+
+func (s *Store) ListUserHistory(ctx context.Context, actor Actor, limit int, cursor string) (struct {
+	Items      []HistoryItem `json:"items"`
+	NextCursor string        `json:"next_cursor,omitempty"`
+}, error) {
+	var page struct {
+		Items      []HistoryItem `json:"items"`
+		NextCursor string        `json:"next_cursor,omitempty"`
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	cursorTime, cursorID, err := DecodeCursor(cursor)
+	if err != nil {
+		return page, err
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT a.id::text, d.id::text, d.title, COALESCE(d.reg_number, ''), dt.name,
+		       a.action, COALESCE(a.from_state, ''), COALESCE(a.to_state, ''), COALESCE(a.reason, ''), a.at
+		FROM audit_log a
+		JOIN documents d ON d.id = a.document_id
+		JOIN document_types dt ON dt.id = d.type_id
+		WHERE a.user_id = $1
+		  AND d.organization_code = $2
+		  AND a.action <> 'просмотр'
+		  AND (
+		    $3::timestamptz IS NULL
+		    OR (a.at, a.id) < ($3::timestamptz, $4::uuid)
+		  )
+		ORDER BY a.at DESC, a.id DESC
+		LIMIT $5
+	`, actor.UserID, actor.OrganizationCode, nullTime(cursorTime), nullUUID(cursorID), limit+1)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	var items []HistoryItem
+	for rows.Next() {
+		var h HistoryItem
+		if err := rows.Scan(
+			&h.ID, &h.DocumentID, &h.Title, &h.RegNumber, &h.TypeName,
+			&h.Action, &h.FromState, &h.ToState, &h.Reason, &h.At,
+		); err != nil {
+			return page, err
+		}
+		items = append(items, h)
+	}
+	if err := rows.Err(); err != nil {
+		return page, err
+	}
+	page.Items = []HistoryItem{}
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1]
+		page.NextCursor = encodeCursor(last.At, last.ID)
+	}
+	page.Items = append(page.Items, items...)
+	return page, nil
+}
+
+func (s *Store) unstartedAuthorDocs(ctx context.Context, actor Actor) ([]TaskInfo, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id::text, title, status, created_at
+		FROM documents
+		WHERE organization_code = $1
+		  AND author_user_id = $2
+		  AND route_started = false
+		  AND status NOT IN ('Закрыт (в деле)', 'Отклонён')
+		ORDER BY created_at DESC
+		LIMIT 50
+	`, actor.OrganizationCode, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TaskInfo
+	for rows.Next() {
+		var item TaskInfo
+		var created time.Time
+		if err := rows.Scan(&item.DocumentID, &item.Title, &item.DocumentStatus, &created); err != nil {
+			return nil, err
+		}
+		item.ID = "unstarted:" + item.DocumentID
+		item.AuthorUserID = actor.UserID
+		item.AssigneeUserID = actor.UserID
+		item.Kind = "unstarted"
+		item.State = "не_запущен"
+		item.StartedAt = &created
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) RememberExternal(ctx context.Context, documentID, orderID, taskID, remoteTaskID string) error {

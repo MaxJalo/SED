@@ -10,7 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Maxjalo/SED/services/worker/internal/desk"
+	"github.com/Maxjalo/SED/services/worker/internal/meetings"
 	"github.com/Maxjalo/SED/services/worker/internal/outbox"
+	"github.com/Maxjalo/SED/services/worker/internal/reminders"
 )
 
 func main() {
@@ -38,6 +41,9 @@ func main() {
 			return
 		case <-ticker.C:
 			outbox.Deliver(ctx, pool, base)
+			meetings.ProcessDue(ctx, pool)
+			reminders.ProcessDue(ctx, pool)
+			desk.Process(ctx, pool)
 		}
 	}
 }

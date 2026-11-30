@@ -70,7 +70,7 @@ func TestCanCreateInDomain(t *testing.T) {
 }
 
 func TestValidateDomainAndLevel(t *testing.T) {
-	for _, d := range []string{"общий", "продажи", "закупки", "производство", "кб", "качество"} {
+	for _, d := range []string{"общий", "продажи", "закупки", "производство", "кб", "качество", "кадры"} {
 		if err := validateDomain(d); err != nil {
 			t.Fatalf("expected valid domain %s: %v", d, err)
 		}

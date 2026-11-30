@@ -102,7 +102,8 @@ func (s *Server) addReview(w http.ResponseWriter, r *http.Request, actor store.A
 
 func (s *Server) addComment(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
 	var body struct {
-		Body string `json:"body"`
+		TargetUserID string `json:"target_user_id"`
+		Body         string `json:"body"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "некорректный JSON")
@@ -113,10 +114,18 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, actor store.
 		fail(w, err)
 		return
 	}
-	doc, err := s.store.AddCommentOrReview(r.Context(), actor, colleagues, r.PathValue("id"), "comment", "", body.Body)
+	doc, err := s.store.AddCommentOrReview(r.Context(), actor, colleagues, r.PathValue("id"), "comment", body.TargetUserID, body.Body)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if body.TargetUserID != "" && body.TargetUserID != actor.UserID {
+		s.dispatch(r, []store.Effect{{
+			Kind:       "notification",
+			DocumentID: doc.ID,
+			AssigneeID: body.TargetUserID,
+			Title:      "Вопрос по документу: " + doc.Title,
+		}})
 	}
 	writeJSON(w, http.StatusCreated, doc)
 }
@@ -267,4 +276,31 @@ func (s *Server) deleteDocumentLink(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	writeJSON(w, http.StatusOK, doc)
+}
+
+func (s *Server) setFileAccess(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	var body struct {
+		UserIDs []string `json:"user_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	doc, err := s.store.SetFileAccess(r.Context(), actor, r.PathValue("id"), r.PathValue("file_id"), body.UserIDs)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
+
+func (s *Server) listUserHistory(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	limit := limitOf(r)
+	cursor := r.URL.Query().Get("cursor")
+	page, err := s.store.ListUserHistory(r.Context(), actor, limit, cursor)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }

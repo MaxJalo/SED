@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -20,12 +21,62 @@ func New(base string) *Client {
 }
 
 func (c *Client) Notify(ctx context.Context, recipient, title, documentID string) error {
-	return c.post(ctx, "/api/v1/notifications", map[string]string{
-		"recipient_user_id": recipient,
-		"title":             title,
-		"body":              "Есть задача по документу",
-		"source_document_id": documentID,
-	}, nil)
+	return c.NotifyRich(ctx, Notification{
+		RecipientUserID:  recipient,
+		Title:            title,
+		Body:             "Вам поставлена задача по документу",
+		SourceDocumentID: documentID,
+		Kind:             "task",
+	})
+}
+
+type Notification struct {
+	ID               string `json:"id,omitempty"`
+	RecipientUserID  string `json:"recipient_user_id"`
+	Title            string `json:"title"`
+	Body             string `json:"body"`
+	SourceDocumentID string `json:"source_document_id"`
+	Kind             string `json:"kind,omitempty"`
+	TaskID           string `json:"task_id,omitempty"`
+	ProposedDueAt    string `json:"proposed_due_at,omitempty"`
+	Reason           string `json:"reason,omitempty"`
+	Read             bool   `json:"read,omitempty"`
+	CreatedAt        string `json:"created_at,omitempty"`
+}
+
+func (c *Client) NotifyRich(ctx context.Context, note Notification) error {
+	if note.Body == "" {
+		note.Body = note.Title
+	}
+	return c.post(ctx, "/api/v1/notifications", note, nil)
+}
+
+func (c *Client) ListNotifications(ctx context.Context, recipient string) ([]Notification, error) {
+	if c.base == "" || recipient == "" {
+		return []Notification{}, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/v1/notifications?recipient_user_id="+url.QueryEscape(recipient), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("смежный контур ответил %d", resp.StatusCode)
+	}
+	var out struct {
+		Items []Notification `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	if out.Items == nil {
+		out.Items = []Notification{}
+	}
+	return out.Items, nil
 }
 
 func (c *Client) PlatformTask(ctx context.Context, author, assignee, title, documentID string, due time.Time) (string, error) {
