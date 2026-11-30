@@ -30,6 +30,7 @@ func (s *Server) acceptTask(w http.ResponseWriter, r *http.Request, actor store.
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	writeJSON(w, http.StatusOK, doc)
 }
 
@@ -52,6 +53,7 @@ func (s *Server) confirmTask(w http.ResponseWriter, r *http.Request, actor store
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	s.dispatch(r, effects)
 	writeJSON(w, http.StatusOK, doc)
 }
@@ -72,6 +74,7 @@ func (s *Server) batchDecide(w http.ResponseWriter, r *http.Request, actor store
 		return
 	}
 	done, effects, err := s.store.BatchDecide(r.Context(), actor, colleagues, body.TaskIDs, body.Decision, body.Reason)
+	s.pages.forget(actor.UserID)
 	s.dispatch(r, effects)
 	if err != nil {
 		fail(w, err)
@@ -271,7 +274,7 @@ func (s *Server) reassignRoute(w http.ResponseWriter, r *http.Request, actor sto
 		writeErr(w, http.StatusForbidden, "сотрудник не из вашей организации")
 		return
 	}
-	doc, err := s.store.ReassignRoute(r.Context(), actor, r.PathValue("id"), body.TaskID, body.StepID, body.UserID)
+	doc, err := s.store.ReassignRoute(r.Context(), actor, colleagues, r.PathValue("id"), body.TaskID, body.StepID, body.UserID)
 	if err != nil {
 		fail(w, err)
 		return

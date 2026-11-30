@@ -207,6 +207,7 @@ type CreateInput struct {
 	CounterpartyINN     string            `json:"counterparty_inn"`
 	ServiceName         string            `json:"service_name"`
 	DueDate             string            `json:"due_date"`
+	ControlDueDate      string            `json:"control_due_date"`
 	PeriodStart         string            `json:"period_start"`
 	PeriodEnd           string            `json:"period_end"`
 	Amount              *float64          `json:"amount"`
@@ -349,6 +350,9 @@ func (s *Store) CreateDocument(ctx context.Context, actor Actor, idemKey, bodyHa
 		}
 		parsedPeriodEnd = &t
 	}
+	if err := validateControlDue(in.ControlDueDate, strings.TrimSpace(in.DueDate)); err != nil {
+		return nil, 0, err
+	}
 	if parsedPeriodStart != nil && parsedPeriodEnd != nil && parsedPeriodEnd.Before(*parsedPeriodStart) {
 		return nil, 0, fmt.Errorf("%w: дата окончания не может быть раньше даты начала", ErrInvalid)
 	}
@@ -478,6 +482,19 @@ func (s *Store) CreateDocument(ctx context.Context, actor Actor, idemKey, bodyHa
 		strings.TrimSpace(in.TopicText), instructedBy, parsedValidUntil, protoBytes).Scan(&docID)
 	if err != nil {
 		return nil, 0, err
+	}
+	if strings.TrimSpace(in.ControlDueDate) != "" {
+		dueText := ""
+		if parsedDue != nil {
+			dueText = parsedDue.Format("2006-01-02")
+		}
+		stub := Document{ID: docID, AuthorUserID: actor.UserID}
+		if dueText != "" {
+			stub.DueDate = &dueText
+		}
+		if err := s.setControlDue(ctx, tx, actor, stub, in.ControlDueDate); err != nil {
+			return nil, 0, err
+		}
 	}
 	var versionID string
 	if err := tx.QueryRow(ctx, `
@@ -1885,7 +1902,7 @@ func loadRoutePath(ctx context.Context, q querier, doc Document) ([]RouteStepVie
 	rows, err := q.Query(ctx, `
 		SELECT s.id::text, COALESCE(t.id::text, ''), s.order_no, s.parallel_group, s.kind, COALESCE(s.caption, ''), s.is_blocking, s.is_mandatory, s.is_order_locked,
 		       COALESCE(s.added_by_user, false),
-		       COALESCE(s.due_days, 3), s.condition_rule,
+		       COALESCE(s.due_days, 3), COALESCE(s.remind_days, 0), s.remind_on, s.condition_rule,
 		       COALESCE(s.assignee_role, ''), COALESCE(t.assignee_user_id, COALESCE(s.assignee_user_id, '')),
 		       COALESCE(t.deputy_for_user_id, ''), COALESCE(t.delegated_from_user_id, ''),
 		       COALESCE(t.remark_addressed, false), t.accepted_at,
@@ -1903,15 +1920,19 @@ func loadRoutePath(ctx context.Context, q querier, doc Document) ([]RouteStepVie
 	var path []RouteStepView
 	for rows.Next() {
 		var v RouteStepView
+		var remindOn *time.Time
 		if err := rows.Scan(
 			&v.StepID, &v.TaskID, &v.OrderNo, &v.ParallelGroup, &v.Kind, &v.Caption, &v.IsBlocking, &v.IsMandatory, &v.IsOrderLocked,
 			&v.AddedByUser,
-			&v.DueDays, &v.ConditionRule,
+			&v.DueDays, &v.RemindDays, &remindOn, &v.ConditionRule,
 			&v.AssigneeRole, &v.AssigneeUserID,
 			&v.DeputyForUserID, &v.DelegatedFromUserID, &v.RemarkAddressed, &v.AcceptedAt,
 			&v.TaskState, &v.PlanDueAt, &v.DecidedAt, &v.Comment,
 		); err != nil {
 			return nil, err
+		}
+		if remindOn != nil {
+			v.RemindOn = remindOn.Format("2006-01-02")
 		}
 		switch v.TaskState {
 		case "назначена", "ожидает_подтверждения":

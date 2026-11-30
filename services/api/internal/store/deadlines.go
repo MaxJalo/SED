@@ -269,10 +269,12 @@ func (s *Store) SetOfficialDue(ctx context.Context, actor Actor, colleagues []Co
 func (s *Store) openControlReminders(ctx context.Context, actor Actor, cursorTime time.Time, cursorID string, limit int) ([]TaskInfo, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id::text, d.id::text, d.title, dt.code, dt.name, COALESCE(d.reg_number, ''), d.status, d.author_user_id,
-		       r.assignee_user_id, r.opened_at, d.control_due_date
+		       r.assignee_user_id, r.opened_at, COALESCE(t.remind_at::date, s.remind_on, d.control_due_date)
 		FROM control_reminders r
 		JOIN documents d ON d.id = r.document_id
 		JOIN document_types dt ON dt.id = d.type_id
+		LEFT JOIN route_steps s ON s.id = r.step_id
+		LEFT JOIN step_tasks t ON t.id = r.task_id
 		WHERE r.assignee_user_id = $1
 		  AND r.state = 'назначена'
 		  AND d.organization_code = $2
@@ -305,6 +307,45 @@ func (s *Store) openControlReminders(ctx context.Context, actor Actor, cursorTim
 			stamp := time.Date(control.Year(), control.Month(), control.Day(), 17, 0, 0, 0, time.UTC)
 			item.PlanDueAt = &stamp
 		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) pendingDueShiftTasks(ctx context.Context, actor Actor, limit int) ([]TaskInfo, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id::text, d.id::text, d.title, dt.code, dt.name, COALESCE(d.reg_number, ''), d.status,
+		       r.requested_by, r.reason, r.proposed_due_at, r.created_at
+		FROM due_extension_requests r
+		JOIN documents d ON d.id = r.document_id
+		JOIN document_types dt ON dt.id = d.type_id
+		WHERE (r.approver_user_id = $1 OR r.author_user_id = $1)
+		  AND r.requested_by <> $1
+		  AND d.organization_code = $2
+		  AND r.status = 'ожидает'
+		ORDER BY r.created_at DESC, r.id DESC
+		LIMIT $3
+	`, actor.UserID, actor.OrganizationCode, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskInfo
+	for rows.Next() {
+		var item TaskInfo
+		var proposed, created time.Time
+		if err := rows.Scan(
+			&item.ID, &item.DocumentID, &item.Title, &item.TypeCode, &item.TypeName, &item.RegNumber, &item.DocumentStatus,
+			&item.AuthorUserID, &item.Comment, &proposed, &created,
+		); err != nil {
+			return nil, err
+		}
+		item.Kind = "перенос_срока"
+		item.State = "назначена"
+		item.AssigneeUserID = actor.UserID
+		item.StartedAt = &created
+		item.PlanDueAt = &proposed
+		item.PendingDueExtension = true
 		items = append(items, item)
 	}
 	return items, rows.Err()

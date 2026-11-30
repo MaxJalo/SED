@@ -883,6 +883,7 @@ type stepRow struct {
 	Mandatory    bool
 	SLA          bool
 	DueDays      int
+	RemindDays   int
 	Condition    string
 	AssigneeRole string
 	AssigneeUser string
@@ -893,7 +894,7 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 		return nil, nil
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id::text, kind, is_blocking, is_mandatory, sla_enabled, COALESCE(due_days, 3), condition_rule,
+		SELECT id::text, kind, is_blocking, is_mandatory, sla_enabled, COALESCE(due_days, 3), COALESCE(remind_days, 0), condition_rule,
 		       COALESCE(assignee_role, ''), COALESCE(assignee_user_id, '')
 		FROM route_steps
 		WHERE route_id = $1::uuid AND order_no = $2
@@ -905,7 +906,7 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 	var steps []stepRow
 	for rows.Next() {
 		var step stepRow
-		if err := rows.Scan(&step.ID, &step.Kind, &step.Blocking, &step.Mandatory, &step.SLA, &step.DueDays, &step.Condition, &step.AssigneeRole, &step.AssigneeUser); err != nil {
+		if err := rows.Scan(&step.ID, &step.Kind, &step.Blocking, &step.Mandatory, &step.SLA, &step.DueDays, &step.RemindDays, &step.Condition, &step.AssigneeRole, &step.AssigneeUser); err != nil {
 			return nil, err
 		}
 		if conditionMet(step.Condition, doc) {
@@ -992,6 +993,11 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 			stamp := sla.AddWorking(time.Now().UTC(), step.DueDays, doc.Importance)
 			due = &stamp
 		}
+		var remindAt *time.Time
+		if step.RemindDays > 0 {
+			stamp := sla.AddWorking(time.Now().UTC(), step.RemindDays, doc.Importance)
+			remindAt = &stamp
+		}
 		var taskID string
 		err = tx.QueryRow(ctx, `
 			SELECT id::text FROM step_tasks
@@ -1001,17 +1007,17 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 		if err == nil {
 			if _, err = tx.Exec(ctx, `
 				UPDATE step_tasks
-				SET started_at = now(), plan_due_at = $2, assignee_user_id = $3, deputy_for_user_id = $4
+				SET started_at = now(), plan_due_at = $2, remind_at = $5, assignee_user_id = $3, deputy_for_user_id = $4
 				WHERE id = $1::uuid
-			`, taskID, due, assignee, deputyFor); err != nil {
+			`, taskID, due, assignee, deputyFor, remindAt); err != nil {
 				return nil, err
 			}
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			if err = tx.QueryRow(ctx, `
-				INSERT INTO step_tasks (id, step_id, document_id, version_id, assignee_user_id, deputy_for_user_id, state, started_at, plan_due_at)
-				VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, $4, $5, 'назначена', now(), $6)
+				INSERT INTO step_tasks (id, step_id, document_id, version_id, assignee_user_id, deputy_for_user_id, state, started_at, plan_due_at, remind_at)
+				VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, $4, $5, 'назначена', now(), $6, $7)
 				RETURNING id::text
-			`, step.ID, doc.ID, doc.VersionID, assignee, deputyFor, due).Scan(&taskID); err != nil {
+			`, step.ID, doc.ID, doc.VersionID, assignee, deputyFor, due, remindAt).Scan(&taskID); err != nil {
 				return nil, err
 			}
 		} else {
@@ -1245,12 +1251,17 @@ func (s *Store) ListTasks(ctx context.Context, actor Actor, limit int, cursor st
 		page.Items = append(page.Items, item.task)
 	}
 	if tab == "to_me" && !urgent && !showDone && cursor == "" {
+		dueReqs, err := s.pendingDueShiftTasks(ctx, actor, limit)
+		if err != nil {
+			return page, err
+		}
 		reminders, err := s.openControlReminders(ctx, actor, time.Time{}, "", limit)
 		if err != nil {
 			return page, err
 		}
-		if len(reminders) > 0 {
-			page.Items = append(reminders, page.Items...)
+		extra := append(dueReqs, reminders...)
+		if len(extra) > 0 {
+			page.Items = append(extra, page.Items...)
 			if len(page.Items) > limit {
 				last := page.Items[limit-1]
 				page.Items = page.Items[:limit]

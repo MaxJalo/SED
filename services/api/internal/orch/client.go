@@ -20,14 +20,34 @@ func New(base string) *Client {
 	return &Client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: 5 * time.Second}}
 }
 
-func (c *Client) Notify(ctx context.Context, recipient, title, documentID string) error {
+func (c *Client) Notify(ctx context.Context, recipient, title, documentID, taskID string) error {
 	return c.NotifyRich(ctx, Notification{
 		RecipientUserID:  recipient,
 		Title:            title,
 		Body:             "Вам поставлена задача по документу",
 		SourceDocumentID: documentID,
 		Kind:             "task",
+		TaskID:           taskID,
 	})
+}
+
+func (c *Client) MarkNotificationRead(ctx context.Context, id string) error {
+	if c.base == "" || id == "" {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/v1/notifications/"+url.PathEscape(id)+"/read", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("смежный контур ответил %d", resp.StatusCode)
+	}
+	return nil
 }
 
 type Notification struct {

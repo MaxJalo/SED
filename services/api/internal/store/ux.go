@@ -932,6 +932,10 @@ func (s *Store) AddRouteParticipant(ctx context.Context, actor Actor, colleagues
 	if doc.AuthorUserID != actor.UserID && !actor.canEdit() && !actor.has("manager") && !actor.hasContour(doc.BusinessDomain, ContourLevelManage) {
 		return Document{}, nil, ErrForbidden
 	}
+	broadSend := actor.has("admin") || doc.AuthorUserID == actor.UserID || actor.canEdit()
+	if !broadSend && !inHandOffScope(colleagues, actor, userID) {
+		return Document{}, nil, fmt.Errorf("%w: дослать можно только сотруднику своего отдела или подчинённого подразделения", ErrForbidden)
+	}
 	if doc.RouteInstanceID == nil || doc.Status == "Закрыт (в деле)" || doc.Status == "Отклонён" {
 		return Document{}, nil, fmt.Errorf("%w: маршрут не запущен или закрыт", ErrConflict)
 	}
@@ -1037,7 +1041,88 @@ func (s *Store) AddRouteParticipant(ctx context.Context, actor Actor, colleagues
 	return updated, effects, err
 }
 
-func (s *Store) ReassignRoute(ctx context.Context, actor Actor, docID, taskID, stepID, userID string) (Document, error) {
+func reportsToManager(colleagues []Colleague, userID, managerID string) bool {
+	if userID == "" || managerID == "" || userID == managerID {
+		return false
+	}
+	seen := map[string]bool{}
+	current := userID
+	for hops := 0; hops < 12 && current != "" && !seen[current]; hops++ {
+		seen[current] = true
+		person, ok := colleagueByID(colleagues, current)
+		if !ok || person.ManagerID == "" || person.ManagerID == current {
+			return false
+		}
+		if person.ManagerID == managerID {
+			return true
+		}
+		current = person.ManagerID
+	}
+	return false
+}
+
+func departmentIsUnder(colleagues []Colleague, code, root string) bool {
+	if code == "" || root == "" {
+		return false
+	}
+	if code == root {
+		return true
+	}
+	parent := map[string]string{}
+	for _, person := range colleagues {
+		if person.DepartmentCode != "" && person.DepartmentParentCode != "" {
+			if _, ok := parent[person.DepartmentCode]; !ok {
+				parent[person.DepartmentCode] = person.DepartmentParentCode
+			}
+		}
+	}
+	seen := map[string]bool{}
+	current := code
+	for current != "" && !seen[current] {
+		if current == root {
+			return true
+		}
+		seen[current] = true
+		current = parent[current]
+	}
+	return false
+}
+
+func personInManagerScope(colleagues []Colleague, actor Actor, userID string) bool {
+	if !actor.has("manager") {
+		return false
+	}
+	person, ok := colleagueByID(colleagues, userID)
+	if !ok || person.OrganizationCode != actor.OrganizationCode || person.UserID == actor.UserID {
+		return false
+	}
+	if actor.DepartmentCode != "" && (person.DepartmentCode == actor.DepartmentCode || departmentIsUnder(colleagues, person.DepartmentCode, actor.DepartmentCode)) {
+		return true
+	}
+	return reportsToManager(colleagues, userID, actor.UserID)
+}
+
+func canHandOffStep(colleagues []Colleague, actor Actor, currentAssignee string) bool {
+	if actor.has("admin") {
+		return true
+	}
+	if !actor.has("manager") || currentAssignee == "" {
+		return false
+	}
+	if currentAssignee == actor.UserID {
+		return true
+	}
+	return personInManagerScope(colleagues, actor, currentAssignee)
+}
+
+func inHandOffScope(colleagues []Colleague, actor Actor, userID string) bool {
+	if actor.has("admin") {
+		return sameOrgColleague(colleagues, actor.OrganizationCode, userID)
+	}
+	return personInManagerScope(colleagues, actor, userID)
+}
+
+func (s *Store) ReassignRoute(ctx context.Context, actor Actor, colleagues []Colleague, docID, taskID, stepID, userID string) (Document, error) {
 	if userID == "" || (taskID == "" && stepID == "") {
 		return Document{}, fmt.Errorf("%w: укажите шаг и сотрудника", ErrInvalid)
 	}
@@ -1053,8 +1138,35 @@ func (s *Store) ReassignRoute(ctx context.Context, actor Actor, docID, taskID, s
 	if doc.OrganizationCode != actor.OrganizationCode || doc.Status == "Закрыт (в деле)" {
 		return Document{}, ErrForbidden
 	}
-	if doc.AuthorUserID != actor.UserID && !actor.canEdit() && !actor.has("manager") && !actor.hasContour(doc.BusinessDomain, ContourLevelManage) {
-		return Document{}, ErrForbidden
+	var currentAssignee string
+	if taskID != "" {
+		err = tx.QueryRow(ctx, `
+			SELECT assignee_user_id FROM step_tasks
+			WHERE id = $1::uuid AND document_id = $2::uuid
+		`, taskID, docID).Scan(&currentAssignee)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Document{}, ErrNotFound
+		}
+		if err != nil {
+			return Document{}, err
+		}
+	} else {
+		err = tx.QueryRow(ctx, `SELECT COALESCE(assignee_user_id, '') FROM route_steps WHERE id = $1::uuid`, stepID).Scan(&currentAssignee)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Document{}, ErrNotFound
+		}
+		if err != nil {
+			return Document{}, err
+		}
+	}
+	if !canHandOffStep(colleagues, actor, currentAssignee) {
+		return Document{}, fmt.Errorf("%w: исполнителя меняет руководитель своего отдела, это передача", ErrForbidden)
+	}
+	if !inHandOffScope(colleagues, actor, userID) {
+		return Document{}, fmt.Errorf("%w: передать можно только сотруднику своего отдела или подчинённого подразделения", ErrForbidden)
+	}
+	if currentAssignee == userID {
+		return Document{}, fmt.Errorf("%w: этот сотрудник уже исполнитель шага", ErrInvalid)
 	}
 	if taskID != "" {
 		var state, stepKind string
@@ -1100,8 +1212,10 @@ func (s *Store) ReassignRoute(ctx context.Context, actor Actor, docID, taskID, s
 				}
 			}
 		} else if _, err = tx.Exec(ctx, `
-			UPDATE step_tasks SET assignee_user_id = $2, deputy_for_user_id = '' WHERE id = $1::uuid
-		`, taskID, userID); err != nil {
+			UPDATE step_tasks
+			SET assignee_user_id = $2, deputy_for_user_id = '', delegated_from_user_id = $3
+			WHERE id = $1::uuid
+		`, taskID, userID, currentAssignee); err != nil {
 			return Document{}, err
 		}
 	}
@@ -1124,13 +1238,14 @@ func (s *Store) ReassignRoute(ctx context.Context, actor Actor, docID, taskID, s
 			return Document{}, err
 		}
 		if _, err = tx.Exec(ctx, `
-			UPDATE step_tasks SET assignee_user_id = $2
+			UPDATE step_tasks
+			SET assignee_user_id = $2, delegated_from_user_id = $4
 			WHERE step_id = $1::uuid AND document_id = $3::uuid AND state IN ('назначена', 'ожидает_подтверждения')
-		`, stepID, userID, docID); err != nil {
+		`, stepID, userID, docID, currentAssignee); err != nil {
 			return Document{}, err
 		}
 	}
-	if err := writeAudit(ctx, tx, docID, actor.UserID, "маршрут", "", userID, "смена исполнителя шага"); err != nil {
+	if err := writeAudit(ctx, tx, docID, actor.UserID, "передача", currentAssignee, userID, "передача"); err != nil {
 		return Document{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {

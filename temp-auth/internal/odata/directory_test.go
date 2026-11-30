@@ -39,6 +39,16 @@ func TestBuildDirectoryManagerChain(t *testing.T) {
 	if managers["e-head"] != "e-dir" {
 		t.Fatalf("начальник цеха должен подчиняться директору, получили %s", managers["e-head"])
 	}
+	parents := map[string]string{}
+	for _, user := range users {
+		parents[user.UserID] = user.DepartmentParentCode
+	}
+	if parents["e-work"] != "01" || parents["e-head"] != "01" {
+		t.Fatalf("цех должен быть подчинён дирекции 01, получили %v", parents)
+	}
+	if parents["e-dir"] != "" {
+		t.Fatalf("у дирекции не должно быть родителя, получили %q", parents["e-dir"])
+	}
 	if len(users) != 3 {
 		t.Fatalf("увольнение не должно добавлять человека, людей %d", len(users))
 	}

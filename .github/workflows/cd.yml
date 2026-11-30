@@ -1,0 +1,102 @@
+name: CD
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  images:
+    name: Build and push images
+    runs-on: ubuntu-latest
+    outputs:
+      api_image: ${{ steps.meta.outputs.api_image }}
+      worker_image: ${{ steps.meta.outputs.worker_image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image names
+        id: meta
+        run: |
+          owner=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
+          tag="${GITHUB_SHA}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          fi
+          echo "api_image=${REGISTRY}/${owner}/sed-api:${tag}" >> "$GITHUB_OUTPUT"
+          echo "worker_image=${REGISTRY}/${owner}/sed-worker:${tag}" >> "$GITHUB_OUTPUT"
+          echo "api_latest=${REGISTRY}/${owner}/sed-api:latest" >> "$GITHUB_OUTPUT"
+          echo "worker_latest=${REGISTRY}/${owner}/sed-worker:latest" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: services/api
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.api_image }}
+            ${{ steps.meta.outputs.api_latest }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: services/worker
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.worker_image }}
+            ${{ steps.meta.outputs.worker_latest }}
+
+  deploy:
+    name: Deploy to server
+    needs: images
+    if: ${{ vars.DEPLOY_HOST != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy release and restart
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ vars.DEPLOY_HOST }}
+          username: ${{ vars.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ vars.DEPLOY_PORT || 22 }}
+          source: "deploy/**,web/public/**,docker-compose.yml"
+          target: ${{ vars.DEPLOY_PATH }}
+          strip_components: 0
+
+      - name: Pull images and start
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          SED_API_IMAGE: ${{ needs.images.outputs.api_image }}
+          SED_WORKER_IMAGE: ${{ needs.images.outputs.worker_image }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        with:
+          host: ${{ vars.DEPLOY_HOST }}
+          username: ${{ vars.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ vars.DEPLOY_PORT || 22 }}
+          envs: SED_API_IMAGE,SED_WORKER_IMAGE,DEPLOY_PATH
+          script: |
+            set -eu
+            cd "$DEPLOY_PATH"
+            if [ ! -f .env ]; then
+              echo "На сервере нет .env" >&2
+              exit 1
+            fi
+            # Теги текущего релиза дописываются в .env, остальные секреты остаются на сервере.
+            grep -v '^SED_API_IMAGE=' .env | grep -v '^SED_WORKER_IMAGE=' > .env.next
+            printf 'SED_API_IMAGE=%s\nSED_WORKER_IMAGE=%s\n' "$SED_API_IMAGE" "$SED_WORKER_IMAGE" >> .env.next
+            mv .env.next .env
+            sh deploy/remote-up.sh

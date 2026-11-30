@@ -45,6 +45,12 @@ func main() {
 	mux.HandleFunc("GET /orch/api/v1/notifications", func(w http.ResponseWriter, r *http.Request) {
 		listNotes(w, r)
 	})
+	mux.HandleFunc("POST /api/v1/notifications/{id}/read", func(w http.ResponseWriter, r *http.Request) {
+		markNoteRead(w, r.PathValue("id"))
+	})
+	mux.HandleFunc("POST /orch/api/v1/notifications/{id}/read", func(w http.ResponseWriter, r *http.Request) {
+		markNoteRead(w, r.PathValue("id"))
+	})
 	mux.HandleFunc("POST /api/v1/external-orders", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusCreated, map[string]string{"id": "eo-mock-1", "status": "created"})
 	})
@@ -104,6 +110,23 @@ func saveNote(w http.ResponseWriter, r *http.Request) {
 	}
 	noteMu.Unlock()
 	writeJSON(w, http.StatusAccepted, map[string]string{"id": in.ID, "status": "queued"})
+}
+
+func markNoteRead(w http.ResponseWriter, id string) {
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "нужен идентификатор"})
+		return
+	}
+	noteMu.Lock()
+	defer noteMu.Unlock()
+	for i := range noteBox {
+		if noteBox[i].ID == id {
+			noteBox[i].Read = true
+			writeJSON(w, http.StatusOK, noteBox[i])
+			return
+		}
+	}
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "уведомление не найдено"})
 }
 
 func listNotes(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestDepartmentHead(t *testing.T) {
 	people := []Colleague{
@@ -56,5 +59,11 @@ func TestAssignmentGridBuildsParallelExecAndSequentialReviewers(t *testing.T) {
 	}
 	if steps[4].Kind != "approval" || steps[4].AssigneeUserID != "rev-2" || steps[4].OrderNo != 4 {
 		t.Fatalf("expected sequential reviewer 2 at order 4, got %+v", steps[4])
+	}
+	dated, ok := buildDraftStepsFromAssignmentGrid(existing, []map[string]any{
+		{"executor_user_id": "exec-1", "reviewer_user_id": "rev-1", "task_text": "Срок", "due_date": time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02")},
+	})
+	if !ok || len(dated) < 2 || dated[1].DueDays != 10 {
+		t.Fatalf("срок руководителя должен стать сроком исполнения, получили %+v", dated)
 	}
 }

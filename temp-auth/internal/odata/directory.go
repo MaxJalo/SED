@@ -224,12 +224,16 @@ func buildDirectory(orgs map[string]orgRow, depts []deptRow, positions, employee
 	}
 
 	parent := map[string]string{}
+	parentCode := map[string]string{}
 	for id, dept := range deptByID {
 		p := strings.ToLower(dept.Parent)
 		if p == "" || p == emptyKey || p == id {
 			continue
 		}
 		parent[id] = p
+		if up, ok := deptByID[p]; ok {
+			parentCode[id] = strings.TrimSpace(up.Code)
+		}
 	}
 	heads := map[string]string{}
 	headRank := map[string]int{}
@@ -269,13 +273,14 @@ func buildDirectory(orgs map[string]orgRow, depts []deptRow, positions, employee
 		person := empName[strings.ToLower(seat.userID)]
 		orgCode := strings.TrimSpace(org.Name)
 		user := store.User{
-			UserID:           seat.userID,
-			FullName:         strings.TrimSpace(person.Name),
-			Position:         seat.position,
-			DepartmentCode:   strings.TrimSpace(dept.Code),
-			DepartmentName:   strings.TrimSpace(dept.Name),
-			OrganizationCode: orgCode,
-			Roles:            rolesFor(seat.position),
+			UserID:               seat.userID,
+			FullName:             strings.TrimSpace(person.Name),
+			Position:             seat.position,
+			DepartmentCode:       strings.TrimSpace(dept.Code),
+			DepartmentName:       strings.TrimSpace(dept.Name),
+			DepartmentParentCode: parentCode[seat.deptKey],
+			OrganizationCode:     orgCode,
+			Roles:                rolesFor(seat.position),
 		}
 		byID[user.UserID] = len(users)
 		users = append(users, user)

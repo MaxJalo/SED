@@ -108,9 +108,14 @@ func (s *Store) TasksSummary(ctx context.Context, actor Actor) (TaskSummary, err
 		SELECT COUNT(*)
 		FROM due_extension_requests r
 		JOIN documents d ON d.id = r.document_id
-		WHERE r.approver_user_id = $1 AND d.organization_code = $2 AND r.status = 'ожидает'
+		WHERE (r.approver_user_id = $1 OR r.author_user_id = $1) AND r.requested_by <> $1 AND d.organization_code = $2 AND r.status = 'ожидает'
 	`, actor.UserID, actor.OrganizationCode).Scan(&sum.PendingDueExtensions)
-	return sum, err
+	if err != nil {
+		return sum, err
+	}
+	sum.TotalToMe += sum.PendingDueExtensions
+	sum.NewCount += sum.PendingDueExtensions
+	return sum, nil
 }
 
 func (s *Store) AcceptTask(ctx context.Context, actor Actor, taskID string) (Document, error) {
@@ -516,9 +521,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 				UPDATE route_steps
 				SET order_no = $2, kind = $3, due_days = $4, assignee_role = NULLIF($5, ''), assignee_user_id = NULLIF($6, ''), is_blocking = $7, sla_enabled = $7,
 				    added_by_user = CASE WHEN $9::bool THEN true ELSE added_by_user END,
-				    caption = CASE WHEN $10 <> '' THEN $10 ELSE caption END
+				    caption = CASE WHEN $10 <> '' THEN $10 ELSE caption END,
+				    remind_days = NULLIF($11, 0),
+				    remind_on = NULLIF($12, '')::date
 				WHERE id = $1::uuid AND route_id = $8::uuid
-			`, sIn.StepID, sIn.OrderNo, sIn.Kind, due, sIn.AssigneeRole, sIn.AssigneeUserID, blocking, routeID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption)); err != nil {
+			`, sIn.StepID, sIn.OrderNo, sIn.Kind, due, sIn.AssigneeRole, sIn.AssigneeUserID, blocking, routeID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption), sIn.RemindDays, strings.TrimSpace(sIn.RemindOn)); err != nil {
 				return Document{}, err
 			}
 		} else {
@@ -527,11 +534,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 				INSERT INTO route_steps (
 					id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 					per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-					due_days, condition_rule, assignee_role, assignee_user_id, added_by_user
+					due_days, condition_rule, assignee_role, assignee_user_id, added_by_user, remind_days, remind_on
 				)
-				VALUES (gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false, false, false, false, $3, $9, $4, $4, $5, '', NULLIF($6, ''), NULLIF($7, ''), $8)
+				VALUES (gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false, false, false, false, $3, $9, $4, $4, $5, '', NULLIF($6, ''), NULLIF($7, ''), $8, NULLIF($10, 0), NULLIF($11, '')::date)
 				RETURNING id::text
-			`, routeID, sIn.OrderNo, sIn.Kind, blocking, due, sIn.AssigneeRole, sIn.AssigneeUserID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption)).Scan(&newID); err != nil {
+			`, routeID, sIn.OrderNo, sIn.Kind, blocking, due, sIn.AssigneeRole, sIn.AssigneeUserID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption), sIn.RemindDays, strings.TrimSpace(sIn.RemindOn)).Scan(&newID); err != nil {
 				return Document{}, err
 			}
 			keepIDs[newID] = true

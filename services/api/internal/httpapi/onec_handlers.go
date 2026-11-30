@@ -71,6 +71,7 @@ func (s *Server) requestDueExtension(w http.ResponseWriter, r *http.Request, act
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	s.dispatch(r, effects)
 	writeJSON(w, http.StatusCreated, item)
 }
@@ -96,6 +97,7 @@ func (s *Server) requestDocumentDueExtension(w http.ResponseWriter, r *http.Requ
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	s.dispatch(r, effects)
 	writeJSON(w, http.StatusCreated, item)
 }
@@ -143,6 +145,7 @@ func (s *Server) decideDueExtension(w http.ResponseWriter, r *http.Request, acto
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	s.dispatch(r, effects)
 	writeJSON(w, http.StatusOK, item)
 }
@@ -158,6 +161,7 @@ func (s *Server) hideControlTasks(w http.ResponseWriter, r *http.Request, actor 
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	writeJSON(w, http.StatusOK, map[string]int{"hidden": hidden})
 }
 

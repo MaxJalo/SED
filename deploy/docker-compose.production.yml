@@ -1,0 +1,120 @@
+# Боевой контур СЭД. Образы приходят из реестра, temp-auth и моки сюда не входят.
+# Запуск: см. deploy/remote-up.sh и docs/Развёртывание.md
+
+name: sed
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_timeout=15min
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?задайте POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD}
+    volumes:
+      - sed_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 6g
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  api:
+    image: ${SED_API_IMAGE:?задайте SED_API_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      API_PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      AUTH_BASE_URL: ${AUTH_BASE_URL:?задайте AUTH_BASE_URL}
+      ORCH_BASE_URL: ${ORCH_BASE_URL:?задайте ORCH_BASE_URL}
+      FILE_STORAGE_ROOT: /var/lib/sed/files
+      FILE_MAX_BYTES: ${FILE_MAX_BYTES:-52428800}
+      URGENT_THRESHOLD_HOURS: ${URGENT_THRESHOLD_HOURS:-16}
+    volumes:
+      - sed_files_vol:/var/lib/sed/files
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    mem_limit: 1g
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  worker:
+    image: ${SED_WORKER_IMAGE:?задайте SED_WORKER_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      AUTH_BASE_URL: ${AUTH_BASE_URL}
+      ORCH_BASE_URL: ${ORCH_BASE_URL}
+      ONEC_BASE_URL: ${ONEC_BASE_URL:?задайте ONEC_BASE_URL}
+      URGENT_THRESHOLD_HOURS: ${URGENT_THRESHOLD_HOURS:-16}
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  reverse-proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${PROXY_HTTP_PORT:-80}:80"
+      - "${PROXY_TLS_PORT:-443}:443"
+    volumes:
+      - ./reverse-proxy/nginx.main.conf:/etc/nginx/nginx.conf:ro
+      - ./reverse-proxy/nginx.production.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./reverse-proxy/certs:/etc/nginx/certs:ro
+      - ../web/public:/usr/share/nginx/html:ro
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  sed_pg_data:
+  sed_files_vol:

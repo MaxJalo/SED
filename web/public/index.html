@@ -43,7 +43,6 @@
     .route-launch-err { background: #fdecea; border: 1px solid #f0c7c2; color: var(--danger); padding: 6px 10px; margin: 6px 0 8px; border-radius: var(--radius); font-size: 13px; }
     .muted { color: var(--muted); font-size: 13px; line-height: 18px; }
     .banner { background: var(--surface-soft); border: 1px solid var(--line); padding: 12px 16px; margin-bottom: 14px; border-radius: var(--radius); color: var(--ink-70); }
-    .outcome-banner { background: #edf7f1; border: 1px solid #b8e0c8; border-left: 3px solid var(--ok); padding: 12px 16px; margin-bottom: 14px; border-radius: var(--radius); }
     button { border: 1px solid var(--line); background: #fff; color: var(--ink); height: var(--ctl-h); padding: 0 14px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; line-height: 18px; border-radius: var(--radius); transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
     button:hover { background: #f5f5f6; border-color: rgba(20, 21, 31, 0.22); }
@@ -332,7 +331,10 @@
     .lamp-dot.remind { background: #3b82f6; }
     tr.task-reminder > td { background: #e8f1ff; }
     tr.task-reminder > td:first-child { box-shadow: inset 3px 0 0 #3b82f6; }
-    .control-due-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; margin-bottom: 8px; border: 1px solid #bfdbfe; border-radius: 8px; background: #e8f1ff; font-size: 13px; }
+    .control-due-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; padding: 8px 12px; margin-bottom: 8px; border: 1px solid #bfdbfe; border-radius: 8px; background: #e8f1ff; font-size: 13px; }
+    .paper-form .control-due-bar label { flex-direction: row; align-items: center; gap: 8px; width: auto; font-weight: 650; }
+    .paper-form .control-due-bar label input[type="date"],
+    .control-due-bar input[type="date"] { width: 200px; max-width: 200px; height: 32px; flex: 0 0 200px; }
     .step.lamp-none { border-left-color: #b8becb; }
     .step.lamp-ok { border-left-color: #2f9e44; }
     .step.lamp-warn { border-left-color: #e09f1f; }
@@ -1079,7 +1081,7 @@
 
   <script>
     let people = [];
-    const stepLabels = { resolution: "Резолюция", review: "Рассмотрение", approval: "Согласование", signing: "Подписание", registration: "Регистрация", execution: "Исполнение", acknowledgment: "Ознакомление", "напоминание": "Напоминание" };
+    const stepLabels = { resolution: "Резолюция", review: "Рассмотрение", approval: "Согласование", signing: "Подписание", registration: "Регистрация", execution: "Исполнение", acknowledgment: "Ознакомление", "напоминание": "Напоминание", "перенос_срока": "Перенос срока" };
     const roleLabels = { read: "Чтение", write: "Запись", edit: "Изменение", author: "Автор", clerk: "Канцелярия", manager: "Руководитель", request_approver: "Руководитель отдела", department_head: "Руководитель отдела", hr_head: "Начальник службы персонала", addressee: "Сотрудник", department_ack: "Ознакомление отдела", approver: "Согласующий", signer: "Подписант", executor: "Исполнитель", controller: "Контролёр", admin: "Администратор", observer: "Наблюдатель" };
     const contourRank = { view: 1, cards: 2, lead: 3, manage: 4 };
     const contourDefs = [
@@ -1256,6 +1258,24 @@
       const lvl = profileData?.contour_grants?.[domain || "общий"] || "";
       return (contourRank[lvl] || 0) >= (contourRank[minLevel] || 0);
     }
+    function canCreateInDomain(typeCode, domain) {
+      const code = typeCode || "";
+      const dom = domain || "общий";
+      const roles = profileData?.user?.roles || [];
+      if (roles.includes("admin")) return true;
+      const type = (profileData?.document_types || []).find((item) => item.code === code);
+      if (!type || !type.can_create) return false;
+      if (isHRRequestType(code)) return dom === "кадры";
+      if (type.stream_kind === "личный_состав" || hrContourTypeCodes.has(code) || dom === "кадры") {
+        return dom === "кадры" && hasContour("кадры", "lead");
+      }
+      if (roles.includes("write") || roles.includes("edit") || roles.includes("clerk") || roles.includes("manager")) return true;
+      return hasContour(dom, "lead");
+    }
+    function userCanCreateType(type) {
+      if (!type || !type.can_create) return false;
+      return contoursOfType(type).some((domain) => canCreateInDomain(type.code, domain));
+    }
     function canManageAnyContour() {
       const roles = profileData?.user?.roles || [];
       return roles.includes("admin") || contourDefs.some((c) => hasContour(c.code, "manage"));
@@ -1271,7 +1291,7 @@
     let taskSummary = { new_count: 0, overdue_count: 0, total_to_me: 0, for_execution: 0, pending_confirm: 0, on_control: 0, from_me: 0, bookmarks: 0 };
     let createTypeCodes = null;
     let lockedDomain = "";
-    const stepIcons = { resolution: "\uf24e", review: "\uf06e", approval: "\uf0ae", signing: "\uf040", registration: "\uf292", execution: "\uf085", acknowledgment: "\uf05a" };
+    const stepIcons = { resolution: "\uf24e", review: "\uf06e", approval: "\uf0ae", signing: "\uf040", registration: "\uf292", execution: "\uf085", acknowledgment: "\uf05a", "перенос_срока": "\uf017" };
     function stepIcon(kind, state) {
       const code = state === "пройден" ? "\uf00c" : (stepIcons[kind] || "\uf111");
       return `<span class="nf" aria-hidden="true">${code}</span>`;
@@ -1290,31 +1310,9 @@
     function lampBadge(lamp, text) {
       return `<span class="lamp" title="${esc(lamp.label)}"><span class="lamp-dot ${lamp.color}"></span>${esc(text ?? lamp.label)}</span>`;
     }
-    let lastDocId = null, lastActionOutcome = null, focusTaskId = null;
+    let lastDocId = null, focusTaskId = null;
     let sourceLinkDoc = null, selectedTaskIds = new Set(), batchSelectMode = false, activePreviewDoc = null, activeCardTab = "overview", startAfterCreate = false;
     let createOpts = {};
-
-    function renderOutcomeBanner(container) {
-      if (!lastActionOutcome) return;
-      const box = document.createElement("div");
-      box.className = "outcome-banner";
-      box.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
-          <div>
-            <strong>Итог действия: ${esc(lastActionOutcome.label)}</strong>
-            <div style="margin-top:4px;">Документ: <strong>${esc(lastActionOutcome.docTitle)}</strong> · Новый статус: <span class="pill ok">${esc(lastActionOutcome.status)}</span></div>
-          </div>
-          <div class="actions" style="margin:0;">
-            ${lastActionOutcome.docId ? `<button type="button" data-open-outcome>Открыть</button>` : ""}
-            <button type="button" data-close-outcome>Закрыть</button>
-          </div>
-        </div>
-      `;
-      const openBtn = box.querySelector("[data-open-outcome]");
-      if (openBtn) openBtn.addEventListener("click", () => navigate("/documents/" + lastActionOutcome.docId));
-      box.querySelector("[data-close-outcome]").addEventListener("click", () => { lastActionOutcome = null; box.remove(); });
-      container.prepend(box);
-    }
 
     function createDeptPicker(opts = {}) {
       const wrap = document.createElement("div");
@@ -1416,13 +1414,16 @@
 
       const drawDrop = (q) => {
         const needle = (q || "").trim().toLowerCase();
-        if (!needle) { drop.hidden = true; drop.innerHTML = ""; return; }
         const dept = typeof opts.departmentCode === "function" ? opts.departmentCode() : (opts.departmentCode || "");
         const excluded = new Set(opts.excludeUserIds || []);
+        const scoped = typeof opts.allowUser === "function";
+        if (!needle && !scoped) { drop.hidden = true; drop.innerHTML = ""; return; }
         const matches = directoryList.filter((u) => {
           if (dept && u.department_code !== dept) return false;
+          if (scoped && !opts.allowUser(u)) return false;
+          if (!needle) return true;
           return (u.full_name + " " + (u.position || "") + " " + (u.department_name || "")).toLowerCase().includes(needle);
-        }).slice(0, 8);
+        }).slice(0, scoped && !needle ? 40 : 8);
         if (!matches.length) {
           drop.innerHTML = `<div class="muted" style="padding:8px;">Совпадений нет</div>`;
           drop.hidden = false;
@@ -1451,10 +1452,43 @@
           tbl.querySelector("tbody").append(tr);
         }
         drop.replaceChildren(tbl);
+        placeDrop();
         drop.hidden = false;
       };
 
-      input.addEventListener("input", () => drawDrop(input.value));
+      const placeDrop = () => {
+        const rect = input.getBoundingClientRect();
+        const width = Math.max(rect.width, 480);
+        let left = rect.left;
+        if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
+        const roomBelow = window.innerHeight - rect.bottom;
+        const top = roomBelow < 200 && rect.top > roomBelow
+          ? Math.max(8, rect.top - 6 - Math.min(280, drop.offsetHeight || 220))
+          : rect.bottom + 4;
+        drop.style.position = "fixed";
+        drop.style.left = left + "px";
+        drop.style.top = top + "px";
+        drop.style.width = width + "px";
+        drop.style.right = "auto";
+        drop.style.zIndex = "90";
+      };
+      const followDrop = () => { if (!drop.hidden) placeDrop(); };
+      window.addEventListener("scroll", followDrop, true);
+      window.addEventListener("resize", followDrop);
+
+      input.addEventListener("input", () => {
+        const selected = directoryList.find((person) => person.user_id === currentId);
+        const label = selected ? (selected.full_name + " (" + selected.position + ")") : "";
+        if (currentId && input.value !== label) {
+          currentId = "";
+          clearBtn.hidden = true;
+          if (opts.onSelect) opts.onSelect("", null);
+        }
+        drawDrop(input.value);
+      });
+      input.addEventListener("focus", () => {
+        if (typeof opts.allowUser === "function") drawDrop(input.value);
+      });
       input.addEventListener("blur", () => { setTimeout(() => { drop.hidden = true; }, 160); });
       clearBtn.addEventListener("click", () => {
         currentId = "";
@@ -1554,6 +1588,7 @@
         const t = byCode.get(code);
         if (!t) return;
         const domain = extra.domain || contourOfType(t) || "общий";
+        if (!canCreateInDomain(code, domain)) return;
         const key = code + "::" + (extra.serviceName || "") + "::" + (extra.subtypeCode || "") + "::" + domain;
         if (seen.has(key)) return;
         seen.add(key);
@@ -1749,11 +1784,11 @@
     }
     let homeQuickContour = "";
     function baseQuickTypes() {
-      const byCode = new Map((profileData?.document_types || []).filter((t) => t.can_create).map((t) => [t.code, t]));
+      const byCode = new Map((profileData?.document_types || []).filter((t) => userCanCreateType(t)).map((t) => [t.code, t]));
       return baseFrequentTypeCodes.map((code) => byCode.get(code)).filter(Boolean).slice(0, 6);
     }
     function quickTypesForContour(domain) {
-      const creatable = (profileData?.document_types || []).filter((t) => t.can_create);
+      const creatable = (profileData?.document_types || []).filter((t) => canCreateInDomain(t.code, domain));
       const freq = getTypeFreqMap();
       return creatable
         .filter((t) => contoursOfType(t).includes(domain))
@@ -1764,7 +1799,7 @@
         });
     }
     function topQuickTypesForUser(limit = 6) {
-      const creatable = (profileData?.document_types || []).filter((t) => t.can_create);
+      const creatable = (profileData?.document_types || []).filter((t) => userCanCreateType(t));
       if (!creatable.length) return [];
       const byCode = new Map(creatable.map((t) => [t.code, t]));
       const freq = getTypeFreqMap();
@@ -2008,11 +2043,11 @@
       } catch (_) {
         items = [];
       }
-      const unread = items.filter((n) => !n.read).length;
-      badge.hidden = unread === 0;
-      badge.textContent = String(unread);
+      const visible = items.filter((n) => !n.read);
+      badge.hidden = visible.length === 0;
+      badge.textContent = String(visible.length);
       panel.replaceChildren();
-      if (!items.length) {
+      if (!visible.length) {
         const empty = document.createElement("p");
         empty.className = "muted";
         empty.style.margin = "8px";
@@ -2020,9 +2055,13 @@
         panel.append(empty);
         return;
       }
-      for (const note of items.slice(0, 30)) {
+      const hideNote = async (note) => {
+        if (note.id) await api("/v1/notifications/" + note.id + "/read", "POST", {}).catch(() => {});
+        await refreshNotes();
+      };
+      for (const note of visible.slice(0, 30)) {
         const row = document.createElement("div");
-        row.className = "note-item" + (note.read ? "" : " is-new");
+        row.className = "note-item is-new";
         const title = document.createElement("strong");
         title.textContent = note.title || "Уведомление";
         const body = document.createElement("span");
@@ -2030,8 +2069,28 @@
         body.textContent = note.body || "";
         row.append(title, body);
         if (note.source_document_id) {
-          row.append(actionBtn("Открыть", () => navigate("/documents/" + note.source_document_id), "ghost"));
+          row.append(actionBtn("Открыть", async () => {
+            await hideNote(note);
+            panel.hidden = true;
+            navigate("/documents/" + note.source_document_id);
+          }, "ghost"));
+          if (note.kind === "due_shift_request") {
+            body.textContent = (note.reason ? note.reason + ". " : "") + "Откройте карточку и согласуйте перенос.";
+          }
+          if (note.kind !== "due_shift_offer" && note.kind !== "due_shift_request") {
+            row.append(actionBtn("Запросить перенос срока", async () => {
+              const picked = await openDueDialog({ title: "Запросить перенос срока", submitLabel: "Отправить запрос" });
+              if (!picked) return;
+              if (note.task_id) {
+                await api("/v1/tasks/" + note.task_id + "/due-extension", "POST", { proposed_due_at: picked.date, reason: picked.reason });
+              } else {
+                await api("/v1/documents/" + note.source_document_id + "/due-extension", "POST", { proposed_due_at: picked.date, reason: picked.reason });
+              }
+              await hideNote(note);
+            }, "primary"));
+          }
         }
+        row.append(actionBtn("Скрыть", () => hideNote(note), "ghost"));
         if (note.kind === "due_shift_offer" && note.task_id && note.proposed_due_at) {
           row.append(actionBtn("Отправить запрос переноса", async () => {
             await api("/v1/tasks/" + note.task_id + "/due-extension", "POST", {
@@ -2039,7 +2098,7 @@
               reason: note.reason || "срок подходит к концу, прошу перенести"
             });
             showError("");
-            await refreshNotes();
+            await hideNote(note);
           }, "primary"));
         }
         panel.append(row);
@@ -2133,7 +2192,8 @@
       if (path === "/" || path === "/home") return renderHome();
       if (path.startsWith("/tasks/")) {
         const tab = path.split("/")[2] || "to_me";
-        return renderTasksHub(tab === "from_me" ? "on_control" : tab);
+        const shown = tab === "from_me" || tab === "execution" ? (tab === "execution" ? "to_me" : "on_control") : tab;
+        return renderTasksHub(shown);
       }
       if (path.startsWith("/registries/")) return renderRegistry({ streamKey: path.split("/")[2] || "all" });
       if (path.startsWith("/domains/")) return renderRegistry({ domain: decodeURIComponent(path.split("/")[2] || "") });
@@ -2742,7 +2802,7 @@
         const freqMap = getTypeFreqMap();
         const quickTypes = homeQuickContour ? quickTypesForContour(homeQuickContour) : baseQuickTypes();
         quick.replaceChildren();
-        if (!homeQuickContour) {
+        if (!homeQuickContour && topQuickTypesForUser(1).length) {
           const createBtn = document.createElement("button");
           createBtn.type = "button";
           createBtn.className = "tile quick-create";
@@ -2774,6 +2834,8 @@
       }
       };
       for (const c of contourDefs) {
+        const allowed = (profileData?.document_types || []).some((t) => canCreateInDomain(t.code, c.code));
+        if (!allowed) continue;
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "doc-search-filter-chip " + toneClass(c.code) + (homeQuickContour === c.code ? " is-selected" : "");
@@ -2826,7 +2888,6 @@
       const root = document.querySelector("#view-root");
       const tabs = [
         { id: "to_me", icon: "\uf0ae", label: `Задачи мне (${taskSummary.total_to_me})` },
-        { id: "execution", icon: "\uf04b", label: `На исполнение мне (${taskSummary.for_execution})` },
         { id: "pending_confirm", icon: "\uf017", label: `Ожидающие подтверждения (${taskSummary.pending_confirm})` },
         { id: "on_control", icon: "\uf06e", label: `На контроле (${taskSummary.on_control})` },
         { id: "drafts", icon: "\uf044", label: `Черновики (${taskSummary.drafts || 0})` },
@@ -2845,7 +2906,6 @@
           <div class="panel" id="t-preview"><p class="muted">Выберите задачу слева для быстрого превью, двойной щелчок или кнопка «Открыть» — переход в карточку.</p></div>
         </div>
       `;
-      renderOutcomeBanner(root.querySelector("#t-preview"));
       const tabBar = root.querySelector("#t-tabs");
       for (const t of tabs) {
         const b = document.createElement("button");
@@ -2858,14 +2918,7 @@
 
       const tb = root.querySelector("#t-toolbar");
       tb.append(actionBtn("Обновить", () => renderTasksHub(tab), "ghost"));
-      if (tab === "execution" || tab === "to_me") tb.append(toolbarSep());
-      if (tab === "execution") {
-        tb.append(actionBtn("Принять к исполнению", async () => {
-          for (const id of selectedTaskIds) await api("/v1/tasks/" + id + "/accept", "POST", {});
-          selectedTaskIds.clear();
-          await renderTasksHub(tab);
-        }, "ok"));
-      }
+      if (tab === "to_me") tb.append(toolbarSep());
       if (tab !== "to_me") batchSelectMode = false;
       if (tab === "to_me") {
         tb.append(actionBtn(batchSelectMode ? "Закрыть пакетный выбор" : "Пакетно согласовать", () => {
@@ -2980,11 +3033,12 @@
       for (const t of items) {
         const unstarted = t.kind === "unstarted";
         const reminder = t.kind === "напоминание";
+        const dueReq = t.kind === "перенос_срока";
         const lamp = dueLamp({ stageState: "текущий", planDueAt: t.plan_due_at, kind: t.kind });
         const tr = document.createElement("tr");
-        tr.className = "clickable" + (reminder ? " task-reminder" : "") + (unstarted ? " on-control" : (tab === "on_control" ? (" urg-" + lamp.color) : ""));
+        tr.className = "clickable" + (reminder ? " task-reminder" : "") + (unstarted ? " on-control" : (" urg-" + lamp.color));
         const td0 = document.createElement("td");
-        const canSelectTask = !unstarted && !reminder && (tab !== "to_me" || (batchSelectMode && t.kind === "approval"));
+        const canSelectTask = !unstarted && !reminder && !dueReq && (tab !== "to_me" || (batchSelectMode && t.kind === "approval"));
         if (canSelectTask) {
           const cb = document.createElement("input");
           cb.type = "checkbox";
@@ -3003,17 +3057,18 @@
         tr.append(td0);
         const mark = reminder
           ? `<span class="pill" style="background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe;">напоминание</span>`
+          : (dueReq
+          ? `<span class="pill cur">запрос переноса</span>`
           : (unstarted
           ? `<span class="pill" style="background:#efe7ff;color:#6d28d9;border-color:#ddd6fe;">на контроле · не запущен</span>`
-          : `${t.accepted_at ? `<span class="pill ok">в работе</span>` : `<span class="pill cur">новая</span>`}`);
+          : `${t.accepted_at ? `<span class="pill ok">в работе</span>` : `<span class="pill cur">новая</span>`}`));
         const dueCellHtml = unstarted
           ? "—"
-          : (tab === "on_control"
-            ? esc(t.plan_due_at ? `${new Date(t.plan_due_at).toLocaleString("ru-RU")} (${lamp.label})` : lamp.label)
-            : lampBadge(lamp, t.plan_due_at ? new Date(t.plan_due_at).toLocaleString("ru-RU") : "—"));
+          : esc(t.plan_due_at ? `${new Date(t.plan_due_at).toLocaleString("ru-RU")} · ${lamp.label}` : lamp.label);
+        const whoCell = unstarted ? "Вы, автор" : (dueReq ? (directoryMap[t.author_user_id] || t.author_user_id) : (directoryMap[t.assignee_user_id] || t.assignee_user_id));
         tr.insertAdjacentHTML("beforeend", `
           <td><strong>${esc(t.title)}</strong><br>${unstarted ? "" : `<span class="step-ico">${stepIcon(t.kind)}</span>`}<span class="pill">${esc(unstarted ? (t.document_status || "Черновик") : (stepLabels[t.kind] || t.kind))}</span> ${mark}</td>
-          <td class="muted">${esc(unstarted ? "Вы, автор" : (directoryMap[t.assignee_user_id] || t.assignee_user_id))}${t.deputy_for_user_id ? `<br>(за ${esc(directoryMap[t.deputy_for_user_id] || t.deputy_for_user_id)})` : ""}</td>
+          <td class="muted">${esc(whoCell)}${t.deputy_for_user_id ? `<br>(за ${esc(directoryMap[t.deputy_for_user_id] || t.deputy_for_user_id)})` : ""}</td>
           <td>${dueCellHtml}</td>
         `);
         const tdOpen = document.createElement("td");
@@ -3049,7 +3104,6 @@
         <div class="banner">${esc(doc.body || "Текст не заполнен.")}</div>
         <div class="actions" id="pv-actions"></div>
       `;
-      renderOutcomeBanner(box);
       box.querySelector("#pv-open").addEventListener("click", () => navigate("/documents/" + doc.id));
       const facts = box.querySelector("#pv-facts");
       for (const item of mainFillItems(doc)) {
@@ -3059,11 +3113,36 @@
         facts.append(row);
       }
       const acts = box.querySelector("#pv-actions");
-      if (task && task.state === "назначена" && task.assignee_user_id === profileData.user.user_id) {
+      if (task && task.kind === "перенос_срока") {
+        const who = directoryMap[task.author_user_id] || task.author_user_id || "";
+        const when = task.plan_due_at ? new Date(task.plan_due_at).toLocaleDateString("ru-RU") : "";
+        const info = document.createElement("p");
+        info.className = "muted";
+        info.style.margin = "6px 0";
+        info.textContent = `Просит ${who} до ${when}${task.comment ? " · " + task.comment : ""}`;
+        facts.append(info);
+        acts.append(actionBtn("Согласовать перенос" + (when ? " на " + when : ""), async () => {
+          await api("/v1/due-extensions/" + task.id + "/decide", "POST", { decision: "approve" });
+          await renderTasksHub(tab);
+        }, "primary"));
+        acts.append(actionBtn("Отклонить перенос", async () => {
+          const comment = await openReasonDialog({ title: "Отклонить перенос срока", label: "Причина", placeholder: "Почему срок не переносится", submitLabel: "Отклонить", required: true });
+          if (comment === null) return;
+          await api("/v1/due-extensions/" + task.id + "/decide", "POST", { decision: "reject", comment });
+          await renderTasksHub(tab);
+        }, "danger"));
+      } else if (task && task.state === "назначена" && task.assignee_user_id === profileData.user.user_id) {
+        if (task.kind === "execution") {
+          acts.append(actionBtn("Запросить перенос срока", async () => {
+            const picked = await openDueDialog({ title: "Запросить перенос срока", submitLabel: "Отправить запрос" });
+            if (!picked) return;
+            await api("/v1/tasks/" + task.id + "/due-extension", "POST", { proposed_due_at: picked.date, reason: picked.reason });
+            await renderTasksHub(tab);
+          }));
+        }
         if (task.kind === "execution" && !task.accepted_at) {
           acts.append(actionBtn("Принять к исполнению", async () => {
-            const updated = await api("/v1/tasks/" + task.id + "/accept", "POST", {});
-            lastActionOutcome = { label: "Принято к исполнению", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, profileData.user) };
+            await api("/v1/tasks/" + task.id + "/accept", "POST", {});
             await renderTasksHub(tab);
           }));
         }
@@ -3084,8 +3163,7 @@
               if (rec === null) return;
               payload.recommendation_text = rec;
             }
-            const updated = await api("/v1/tasks/" + task.id + "/decide", "POST", payload);
-            lastActionOutcome = { label: d.label, docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, profileData.user) };
+            await api("/v1/tasks/" + task.id + "/decide", "POST", payload);
             await renderTasksHub(tab);
           }, d.primary ? "primary" : "secondary"));
         }
@@ -3093,22 +3171,19 @@
           acts.append(actionBtn("Неверное заполнение", async () => {
             const updated = await returnForWrongFill(task, doc);
             if (!updated) return;
-            lastActionOutcome = { label: "Возвращено: неверное заполнение", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: "" };
             await renderTasksHub(tab);
           }, "danger"));
         }
       }
       if (task && task.state === "ожидает_подтверждения" && doc.author_user_id === profileData.user.user_id) {
         acts.append(actionBtn("Подтвердить исполнение", async () => {
-          const updated = await api("/v1/tasks/" + task.id + "/confirm", "POST", { decision: "accept", comment: "Принято автором" });
-          lastActionOutcome = { label: "Исполнение подтверждено", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, profileData.user) };
+          await api("/v1/tasks/" + task.id + "/confirm", "POST", { decision: "accept", comment: "Принято автором" });
           await renderTasksHub(tab);
         }, "primary"));
         acts.append(actionBtn("Вернуть в работу", async () => {
           const comment = await openReasonDialog({ title: "Возврат результата в работу", label: "Что нужно доработать?", placeholder: "Укажите замечания к исполнению...", submitLabel: "Вернуть в работу", required: true });
           if (comment === null) return;
-          const updated = await api("/v1/tasks/" + task.id + "/confirm", "POST", { decision: "rework", comment });
-          lastActionOutcome = { label: "Возвращено в работу", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, profileData.user) };
+          await api("/v1/tasks/" + task.id + "/confirm", "POST", { decision: "rework", comment });
           await renderTasksHub(tab);
         }, "danger"));
       }
@@ -3517,7 +3592,6 @@
             </div>
           <div id="doc-tab-body"></div>
       `;
-      renderOutcomeBanner(root);
 
       const isStageTab = (tab) => tab === "overview" || tab === "builder" || tab === "print";
       const body = root.querySelector("#doc-tab-body");
@@ -3662,6 +3736,41 @@
       return normalizeRouteStepOrders(filtered);
     }
 
+    function dayBeforeISO(iso) {
+      if (!iso) return "";
+      const day = new Date(String(iso).slice(0, 10) + "T00:00:00");
+      if (Number.isNaN(day.getTime())) return "";
+      day.setDate(day.getDate() - 1);
+      return day.getFullYear() + "-" + String(day.getMonth() + 1).padStart(2, "0") + "-" + String(day.getDate()).padStart(2, "0");
+    }
+
+    function appendStepReminder(block, step, onMutate) {
+      const row = document.createElement("div");
+      row.className = "route-days-row";
+      row.style.marginTop = "4px";
+      row.hidden = step.kind === "acknowledgment";
+      const label = document.createElement("span");
+      label.textContent = "Напоминание";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.className = "route-days-inp step-remind";
+      input.min = "1";
+      input.max = "60";
+      input.placeholder = "—";
+      input.value = step.remind_days > 0 ? String(step.remind_days) : "";
+      input.title = "Через сколько дней после начала этого этапа придёт напоминание";
+      const suffix = document.createElement("span");
+      suffix.textContent = "дней.";
+      input.addEventListener("input", () => {
+        const val = Number(input.value);
+        step.remind_days = val > 0 ? Math.min(60, Math.floor(val)) : 0;
+        if (onMutate) onMutate(step);
+      });
+      row.append(label, input, suffix);
+      block.append(row);
+      return row;
+    }
+
     function mountInlineStepEditor(block, step, opts = {}) {
       const { onMutate, onRemove } = opts;
       const inferredDept = step.dept_code
@@ -3778,6 +3887,7 @@
           step.is_blocking = step.kind !== "acknowledgment";
           if (step.kind === "acknowledgment") {
             step.due_days = 0;
+            step.remind_days = 0;
             daysRow.hidden = true;
           } else {
             if (!step.due_days) {
@@ -3791,6 +3901,8 @@
         });
 
         block.append(headRow, whoEl, deptPicker, personPicker, daysRow);
+        const remindRow = appendStepReminder(block, step, onMutate);
+        kindSel.addEventListener("change", () => { remindRow.hidden = step.kind === "acknowledgment"; });
         return;
       }
 
@@ -3855,6 +3967,7 @@
         tplDaysRow.append(tplLbl, tplInp, tplSuf);
         block.append(tplDaysRow);
       }
+      appendStepReminder(block, step, onMutate);
     }
 
     function ruDaysWord(n) {
@@ -3972,18 +4085,25 @@
       const author = me && doc.author_user_id === me.user_id;
       bar.replaceChildren();
       const label = document.createElement("strong");
-      label.textContent = "Срок контроля";
+      label.textContent = "Напоминание";
       bar.append(label);
       if (author && doc.status !== "Закрыт (в деле)" && doc.status !== "Отклонён") {
         const input = document.createElement("input");
         input.type = "date";
         input.value = doc.control_due_date || "";
-        input.max = doc.due_date;
+        const dueDay = new Date(doc.due_date + "T00:00:00");
+        dueDay.setDate(dueDay.getDate() - 1);
+        input.max = dueDay.getFullYear() + "-" + String(dueDay.getMonth() + 1).padStart(2, "0") + "-" + String(dueDay.getDate()).padStart(2, "0");
         bar.append(input);
+        input.title = "Дата раньше срока исполнения. В этот день автору придёт задача";
         bar.append(actionBtn("Сохранить", async () => {
           await api("/v1/documents/" + doc.id, "PATCH", { control_due_date: input.value });
           await renderDocumentPage(doc.id, true);
         }, "primary"));
+        const hint = document.createElement("span");
+        hint.className = "muted";
+        hint.textContent = "Автору в этот день. Раньше срока исполнения.";
+        bar.append(hint);
       } else {
         const text = document.createElement("span");
         text.textContent = doc.control_due_date ? new Date(doc.control_due_date + "T00:00:00").toLocaleDateString("ru-RU") : "не задан";
@@ -4059,9 +4179,12 @@
           const who = step.assignee_user_id
             ? (directoryMap[step.assignee_user_id] || step.assignee_user_id)
             : (roleLabels[step.assignee_role] || "не назначен");
+          const handed = step.delegated_from_user_id
+            ? (" · передача от " + (directoryMap[step.delegated_from_user_id] || step.delegated_from_user_id))
+            : "";
           const due = tone.started && step.plan_due_at ? new Date(step.plan_due_at).toLocaleString("ru-RU") : "";
           const rec = recommendRouteStep(doc, step, legalUsed);
-          block.innerHTML = `<span class="tone">${esc(tone.label)}</span><strong>${esc(title)}</strong><span class="muted" data-step-who="1">${esc(who)}${due ? " · " + esc(due) : ""}</span>${rec ? `<span class="route-rec">Рекомендуется: ${esc(rec)}</span>` : ""}`;
+          block.innerHTML = `<span class="tone">${esc(tone.label)}</span><strong>${esc(title)}</strong><span class="muted" data-step-who="1">${esc(who)}${esc(handed)}${due ? " · " + esc(due) : ""}</span>${rec ? `<span class="route-rec">Рекомендуется: ${esc(rec)}</span>` : ""}`;
           if (onBlock) onBlock(block, step);
           col.append(block);
         }
@@ -4146,6 +4269,7 @@
             order_no: step.order_no,
             kind: step.kind,
             due_days: step.due_days || 2,
+            remind_days: Number(step.remind_days) || 0,
             assignee_role: uid ? "" : (step.assignee_role || ""),
             assignee_user_id: uid,
             is_blocking: step.is_blocking
@@ -4170,7 +4294,7 @@
     function renderCardOverview(box, doc, me, isClosed, onStageSync = null) {
       const canRevise = !isClosed && doc.status !== "Отклонён" && canEditDoc(me, doc);
       const canEditRoute = !doc.route_started && !isClosed && doc.status !== "Отклонён" && (doc.author_user_id === me.user_id || canEditDoc(me, doc));
-      const canChangeAfterStart = Boolean(doc.route_started) && !isClosed && doc.status !== "Отклонён" && (doc.author_user_id === me.user_id || canEditDoc(me, doc) || me.roles.includes("manager"));
+      const canChangeAfterStart = Boolean(doc.route_started) && !isClosed && doc.status !== "Отклонён" && (me.roles.includes("admin") || me.roles.includes("manager"));
       const vis = visibleFieldsForType(doc.type_code, doc);
       const statusBadge = doc.reg_number
         ? `<span class="pill ok">№ ${esc(doc.reg_number)}</span> <span class="pill">${esc(doc.status)}</span>`
@@ -4186,6 +4310,7 @@
         kind: s.kind,
         caption: s.caption || "",
         due_days: s.due_days ?? 2,
+        remind_days: Number(s.remind_days) || 0,
         assignee_role: s.assignee_role || "",
         assignee_user_id: s.assignee_user_id || "",
         is_blocking: s.is_blocking !== false,
@@ -4193,6 +4318,7 @@
         is_order_locked: Boolean(s.is_order_locked),
         stage_state: s.stage_state || "предстоит",
         plan_due_at: s.plan_due_at || null,
+        remind_days: Number(s.remind_days) || 0,
         added_by_user: Boolean(s.added_by_user)
       })), {
         typeCode: doc.type_code,
@@ -4212,6 +4338,7 @@
           kind: s.kind,
           caption: s.caption || "",
           due_days: s.kind === "acknowledgment" ? 0 : Math.max(1, Number(s.due_days) || 2),
+          remind_days: s.kind === "acknowledgment" ? 0 : (Number(s.remind_days) || 0),
           assignee_role: s.assignee_user_id ? "" : (s.assignee_role || ""),
           assignee_user_id: s.assignee_user_id || "",
           is_blocking: s.kind === "acknowledgment" ? false : (s.is_blocking !== false),
@@ -4437,25 +4564,46 @@
         topBtns.append(actionBtn("Сменить срок", async () => {
           const picked = await openDueDialog({ title: "Сменить срок", submitLabel: "Сменить срок" });
           if (!picked) return;
-          const updated = await api("/v1/documents/" + doc.id + "/due", "POST", { due_date: picked.date, reason: picked.reason });
-          lastActionOutcome = { label: "Срок изменён", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: "" };
+          await api("/v1/documents/" + doc.id + "/due", "POST", { due_date: picked.date, reason: picked.reason });
           await renderDocumentPage(doc.id, true);
         }));
-      } else if (!isClosed && doc.can_request_due_shift && doc.due_shift_task_id) {
-        topBtns.append(actionBtn("Запросить перенос", async () => {
-          const picked = await openDueDialog({ title: "Запросить перенос срока", submitLabel: "Отправить запрос" });
-          if (!picked) return;
-          await api("/v1/tasks/" + doc.due_shift_task_id + "/due-extension", "POST", { proposed_due_at: picked.date, reason: picked.reason });
-          await renderDocumentPage(doc.id, true);
-        }));
+      } else if (!isClosed) {
+        const shiftTask = doc.due_shift_task_id
+          || ((doc.my_tasks || []).find((task) => task.kind === "execution" && task.state === "назначена") || {}).id;
+        if (shiftTask) {
+          topBtns.append(actionBtn("Запросить перенос срока", async () => {
+            const picked = await openDueDialog({ title: "Запросить перенос срока", submitLabel: "Отправить запрос" });
+            if (!picked) return;
+            await api("/v1/tasks/" + shiftTask + "/due-extension", "POST", { proposed_due_at: picked.date, reason: picked.reason });
+            await renderDocumentPage(doc.id, true);
+          }));
+        }
+      }
+      if (!isClosed && (doc.author_user_id === me.user_id || doc.due_approver_user_id === me.user_id || (me.roles || []).includes("admin"))) {
+        api("/v1/due-extensions?document_id=" + doc.id + "&status=" + encodeURIComponent("ожидает") + "&scope=to_author").then((page) => {
+          const host = box.querySelector("#doc-top-btns");
+          if (!host) return;
+          for (const item of page.items || []) {
+            const when = item.proposed_due_at ? new Date(item.proposed_due_at).toLocaleDateString("ru-RU") : "";
+            host.append(actionBtn("Согласовать перенос" + (when ? " на " + when : ""), async () => {
+              await api("/v1/due-extensions/" + item.id + "/decide", "POST", { decision: "approve" });
+              await renderDocumentPage(doc.id, true);
+            }, "primary"));
+            host.append(actionBtn("Отклонить перенос", async () => {
+              const comment = await openReasonDialog({ title: "Отклонить перенос срока", label: "Причина", placeholder: "Почему срок не переносится", submitLabel: "Отклонить", required: true });
+              if (comment === null) return;
+              await api("/v1/due-extensions/" + item.id + "/decide", "POST", { decision: "reject", comment });
+              await renderDocumentPage(doc.id, true);
+            }, "danger"));
+          }
+        }).catch(() => {});
       }
       for (const task of tasksForActions(doc)) {
         if (task.kind === "execution") {
           topBtns.append(actionBtn("Делегировать", async () => {
             const toUser = await openDelegateDialog();
             if (!toUser) return;
-            const updated = await api("/v1/tasks/" + task.id + "/delegate", "POST", { to_user_id: toUser });
-            lastActionOutcome = { label: "Поручение спущено", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: "" };
+            await api("/v1/tasks/" + task.id + "/delegate", "POST", { to_user_id: toUser });
             await renderDocumentPage(doc.id, true);
           }));
         }
@@ -4476,8 +4624,7 @@
               if (rec === null) return;
               p.recommendation_text = rec;
             }
-            const updated = await api("/v1/tasks/" + task.id + "/decide", "POST", p);
-            lastActionOutcome = { label: d.label, docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, me) };
+            await api("/v1/tasks/" + task.id + "/decide", "POST", p);
             await renderDocumentPage(doc.id, true);
           }, d.primary ? "primary" : "secondary"));
         }
@@ -4485,7 +4632,6 @@
           topBtns.append(actionBtn("Неверное заполнение", async () => {
             const updated = await returnForWrongFill(task, doc);
             if (!updated) return;
-            lastActionOutcome = { label: "Возвращено: неверное заполнение", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: "" };
             await renderDocumentPage(doc.id, true);
           }, "danger"));
         }
@@ -4540,15 +4686,13 @@
         topBtns.append(actionBtn("Отозвать", async () => {
           const reason = await openReasonDialog({ title: "Отзыв документа", label: "Причина отзыва", placeholder: "Укажите причину отзыва...", submitLabel: "Отозвать", required: true });
           if (reason === null) return;
-          const updated = await api("/v1/documents/" + doc.id + "/route", "POST", { action: "recall", reason });
-          lastActionOutcome = { label: "Документ отозван", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, me) };
+          await api("/v1/documents/" + doc.id + "/route", "POST", { action: "recall", reason });
           await renderDocumentPage(doc.id, true);
         }));
       }
       if (!isClosed && (me.roles.includes("clerk") || me.roles.includes("edit") || me.roles.includes("admin")) && !doc.reg_number && doc.status !== "Отклонён") {
         topBtns.append(actionBtn("Зарегистрировать номер", async () => {
-          const updated = await api("/v1/documents/" + doc.id + "/register", "POST", {});
-          lastActionOutcome = { label: "Номер зарегистрирован", docId: updated.id, docTitle: updated.title, status: updated.status, nextHint: nextHint(updated, me) };
+          await api("/v1/documents/" + doc.id + "/register", "POST", {});
           await renderDocumentPage(doc.id, true);
         }, "primary"));
       }
@@ -4882,7 +5026,7 @@
           </div>`;
       };
 
-      paintControlDue(flowHost, doc, me);
+      flowHost?.parentElement?.querySelector(":scope > .control-due-bar")?.remove();
       if (!doc.route_started) {
         routeHint.textContent = canEditRoute
           ? "Нажмите + на стрелке ↓, чтобы вставить свой этап, или выберите отдел/сотрудника прямо на шаге."
@@ -4941,52 +5085,29 @@
         paintOverviewRoute();
       } else {
         routeHint.textContent = canChangeAfterStart
-          ? "Живые статусы этапов. На текущих и предстоящих шагах можно сменить исполнителя или дослать участника."
-          : "Живые статусы прохождения этапов.";
+          ? "Живые статусы этапов. Руководитель передаёт шаг сотруднику своего отдела, передача пишется в журнал."
+          : "Живые статусы прохождения этапов. Исполнителя здесь не меняют.";
         const startedEdits = [];
         let saveReassignBtn = null;
         const syncReassignVisibility = () => {
           if (!saveReassignBtn) return;
-          const anyChanged = startedEdits.some((item) => item.dept.getValue() || item.person.getValue());
-          saveReassignBtn.hidden = !anyChanged;
+          saveReassignBtn.hidden = !startedEdits.some((item) => item.person.getValue());
         };
         mountRouteFlow(flowHost, doc.route_path, (block, step) => {
-          const open = step.stage_state === "предстоит" || step.stage_state === "текущий";
-          if (!open || !canChangeAfterStart) return;
-          let stepPerson = null;
-          const stepDept = createDeptPicker({
-            placeholder: "Сменить отдел...",
-            onSelect: (code) => {
-              if (code) {
-                const head = departmentHeadOf(code);
-                if (head && stepPerson && !stepPerson.getValue()) stepPerson.setValue(head);
-              }
-              syncReassignVisibility();
-            }
-          });
-          stepDept.style.marginTop = "4px";
-          stepPerson = createPersonPicker({
-            placeholder: "Или конкретный сотрудник...",
-            onSelect: (uid, u) => {
-              if (u && u.department_code) stepDept.setValue(u.department_code);
-              syncReassignVisibility();
-            }
-          });
-          stepPerson.style.marginTop = "4px";
-          block.append(stepDept, stepPerson);
-          startedEdits.push({ step, dept: stepDept, person: stepPerson });
+          if (!canTransferStep(me, step)) return;
+          const stepPerson = mountTransferPicker(block, step, me, syncReassignVisibility);
+          startedEdits.push({ step, person: stepPerson });
         }, doc, { vertical: true });
 
-        if (canChangeAfterStart) {
-          saveReassignBtn = actionBtn("Сохранить исполнителей", async () => {
-            const changed = startedEdits.filter((item) => item.dept.getValue() || item.person.getValue());
+        if (startedEdits.length) {
+          saveReassignBtn = actionBtn("Передать", async () => {
+            const changed = startedEdits.filter((item) => item.person.getValue());
             if (!changed.length) return;
             for (const item of changed) {
               await api("/v1/documents/" + doc.id + "/route/assignee", "POST", {
                 task_id: item.step.task_id || "",
                 step_id: item.step.step_id || "",
-                user_id: item.person.getValue() || "",
-                department_code: item.dept.getValue() || ""
+                user_id: item.person.getValue() || ""
               });
             }
             await renderDocumentPage(doc.id, true);
@@ -5005,7 +5126,12 @@
           const extraKind = document.createElement("select");
           extraKind.style.cssText = "flex:1 1 auto; height:32px; font-size:12.5px;";
           extraKind.append(new Option("Согласование", "approval"), new Option("Ознакомление", "acknowledgment"));
-          const extraPerson = createPersonPicker({ placeholder: "Кому отправить..." });
+          const extraPerson = createPersonPicker({
+            placeholder: "Кому отправить...",
+            allowUser: (me.roles || []).includes("admin") || doc.author_user_id === me.user_id || (me.roles || []).includes("edit") || (me.roles || []).includes("clerk")
+              ? null
+              : (person) => inTransferScope(me, person.user_id)
+          });
           const sendExtraBtn = actionBtn("Дослать", async () => {
             const uid = extraPerson.getValue();
             if (!uid) throw new Error("Выберите сотрудника для досыла этапа");
@@ -5030,15 +5156,7 @@
             if (refreshOverviewRouteFn) refreshOverviewRouteFn();
           }
         },
-        onSaved: async (grid) => {
-          const fresh = await api("/v1/documents/" + doc.id);
-          lastActionOutcome = {
-            label: (grid.applied && grid.applied.length) ? ("Таблица сохранена: " + grid.applied.join("; ")) : "Таблица поручений сохранена",
-            docId: fresh.id,
-            docTitle: fresh.title,
-            status: fresh.status,
-            nextHint: nextHint(fresh, me)
-          };
+        onSaved: async () => {
           await renderDocumentPage(doc.id, true);
         }
       });
@@ -5358,39 +5476,26 @@
       const canChange = doc.status !== "Закрыт (в деле)" && doc.status !== "Отклонён" && (doc.author_user_id === me.user_id || canEditDoc(me, doc) || me.roles.includes("manager"));
       if (doc.route_started) {
         box.innerHTML = `
-          <p class="muted">Пройденные этапы остаются как есть. У текущего и следующих этапов можно сменить отдел или сотрудника. Чтобы заменить всю цепочку, документ нужно отозвать.</p>
+          <p class="muted">Пройденные этапы остаются как есть. Руководитель передаёт текущий или следующий шаг сотруднику своего отдела. Чтобы заменить всю цепочку, документ нужно отозвать.</p>
           <div id="b-flow"></div>
           <div class="actions" id="b-add"></div>
         `;
         const edits = [];
         mountRouteFlow(box.querySelector("#b-flow"), doc.route_path, (block, step) => {
-          const open = step.stage_state === "предстоит" || step.stage_state === "текущий";
-          if (!open || !canChange) return;
-          const dept = document.createElement("select");
-          dept.append(new Option("Сменить отдел", ""));
-          for (const [code, name] of departmentsOfOrg()) dept.append(new Option(name, code));
-          const hint = document.createElement("div");
-          hint.className = "muted";
-          dept.addEventListener("change", () => {
-            if (!dept.value) { hint.textContent = ""; return; }
-            const head = departmentHeadOf(dept.value);
-            hint.textContent = head ? "Получит: " + (directoryMap[head] || head) : "У отдела нет руководителя. Выберите сотрудника.";
-          });
-          const person = createPersonPicker({ placeholder: "Или конкретный сотрудник" });
-          block.append(dept, hint, person);
-          edits.push({ step, dept, person });
+          if (!canTransferStep(me, step)) return;
+          const person = mountTransferPicker(block, step, me);
+          edits.push({ step, person });
         }, doc, { vertical: true });
         const row = box.querySelector("#b-add");
-        if (canChange) {
-          row.append(actionBtn("Сохранить изменения маршрута", async () => {
-            const changed = edits.filter((item) => item.dept.value || item.person.getValue());
-            if (!changed.length) throw new Error("Выберите отдел или сотрудника хотя бы на одном этапе");
+        if (edits.length) {
+          row.append(actionBtn("Передать", async () => {
+            const changed = edits.filter((item) => item.person.getValue());
+            if (!changed.length) throw new Error("Выберите сотрудника своего отдела");
             for (const item of changed) {
               await api("/v1/documents/" + doc.id + "/route/assignee", "POST", {
                 task_id: item.step.task_id || "",
                 step_id: item.step.step_id || "",
-                user_id: item.person.getValue() || "",
-                department_code: item.dept.value
+                user_id: item.person.getValue() || ""
               });
             }
             await renderDocumentPage(doc.id, true);
@@ -5411,7 +5516,7 @@
         return;
       }
       let draftSteps = (doc.route_path || []).map((s) => ({
-        step_id: s.step_id || "", order_no: s.order_no, kind: s.kind, due_days: s.due_days || 2,
+        step_id: s.step_id || "", order_no: s.order_no, kind: s.kind, due_days: s.due_days || 2, remind_days: Number(s.remind_days) || 0,
         assignee_role: s.assignee_role || "", assignee_user_id: s.assignee_user_id || "",
         is_blocking: s.is_blocking !== false, is_mandatory: Boolean(s.is_mandatory), is_order_locked: Boolean(s.is_order_locked),
         added_by_user: !!s.added_by_user, stage_state: "предстоит"
@@ -5441,6 +5546,7 @@
             order_no: s.order_no,
             kind: s.kind,
             due_days: s.kind === "acknowledgment" ? 0 : Math.max(1, Number(s.due_days) || 2),
+            remind_on: s.kind === "acknowledgment" ? "" : (s.remind_on || ""),
             assignee_role: s.assignee_user_id ? "" : (s.assignee_role || ""),
             assignee_user_id: s.assignee_user_id || "",
             is_blocking: s.kind === "acknowledgment" ? false : (s.is_blocking !== false),
@@ -5693,6 +5799,7 @@
         важность: "Важность",
         досыл: "Участник",
         делегирование: "Делегирование",
+        передача: "Передача",
         поручение: "Поручение",
         в_дело: "В дело",
         бумага: "Бумага",
@@ -5733,10 +5840,10 @@
 
     function nextHint(doc, me) {
       if (doc.status === "Закрыт (в деле)") return "Документ в деле. Изменять его нельзя. Можно открыть связи и лист согласования.";
-      if ((doc.my_tasks || []).length) return "Дальше: выполните свою задачу кнопками ниже. Если нужно передать другому, смените согласующего на шаге или делегируйте.";
+      if ((doc.my_tasks || []).length) return "Дальше: выполните свою задачу кнопками ниже. Передачу внутри отдела делает руководитель, она остаётся в журнале.";
       if (doc.status === "Черновик" && doc.author_user_id === me.user_id) return "Дальше: при необходимости приложите файл, проверьте вкладку «Маршрут» и нажмите «Запустить».";
       if (doc.status === "Возвращён на доработку" && doc.author_user_id === me.user_id) return "Дальше: учтите замечания, поправьте текст и запустите маршрут снова.";
-      if (doc.author_user_id === me.user_id && (doc.status === "На рассмотрении / согласовании" || doc.status === "На подписи")) return "Документ у других участников. На текущем шаге можно сменить согласующего или направить его на отдел.";
+      if (doc.author_user_id === me.user_id && (doc.status === "На рассмотрении / согласовании" || doc.status === "На подписи")) return "Документ у других участников. Исполнителя меняет руководитель своего отдела, это передача.";
       if (doc.status === "На исполнении") return "Документ на исполнении.";
       return "Смотрите путь документа на вкладке «Маршрут».";
     }
@@ -6597,8 +6704,40 @@
     const DOC_ASSIGNMENT_COLUMNS = [
       { key: "executor", label: "Исполнитель", kind: "executor" },
       { key: "reviewer", label: "Проверяющий", kind: "reviewer" },
+      { key: "due_date", label: "Срок", kind: "date" },
       { key: "task_text", label: "Задача", kind: "text" }
     ];
+
+    function assignmentCreator(doc) {
+      const authorId = doc && doc.author_user_id;
+      if (authorId) {
+        const author = directoryList.find((person) => person.user_id === authorId);
+        return { user_id: authorId, full_name: author ? author.full_name : (directoryMap[authorId] || "") };
+      }
+      const me = profileData && profileData.user;
+      if (!me || !me.user_id) return null;
+      return { user_id: me.user_id, full_name: me.full_name || "" };
+    }
+
+    function assignmentManagerDue(doc) {
+      if (doc && doc.due_date) return String(doc.due_date).slice(0, 10);
+      const steps = (doc && doc.route_path) || [];
+      const execution = steps.find((step) => step.kind === "execution" && step.plan_due_at);
+      if (execution) return String(execution.plan_due_at).slice(0, 10);
+      const formDue = document.querySelector("#c-due");
+      return formDue && formDue.value ? formDue.value : "";
+    }
+
+    function dueDaysUntil(iso) {
+      if (!iso) return 0;
+      const day = new Date(String(iso).slice(0, 10) + "T00:00:00");
+      if (Number.isNaN(day.getTime())) return 0;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const diff = Math.round((day.getTime() - today.getTime()) / 86400000);
+      if (diff < 1) return 1;
+      return Math.min(60, diff);
+    }
 
     async function renderWorkGridPanel(container, ownerKind, ownerId, opts = {}) {
       if (!container) return;
@@ -6610,6 +6749,26 @@
           const loaded = await api(`/v1/documents/${ownerId}/grid`).catch(() => ({ rows: [] }));
           if (Array.isArray(loaded?.rows) && loaded.rows.some((r) => "executor_user_id" in r || "reviewer_user_id" in r || "task_text" in r)) {
             rows = loaded.rows;
+          }
+        }
+        const creator = assignmentCreator(opts.doc);
+        const managerDue = assignmentManagerDue(opts.doc);
+        if (!rows.length && !readOnly) {
+          rows.push({
+            executor_user_id: "",
+            executor_name: "",
+            reviewer_user_id: creator ? creator.user_id : "",
+            reviewer_name: creator ? creator.full_name : "",
+            due_date: managerDue,
+            task_text: ""
+          });
+        } else {
+          for (const row of rows) {
+            if (!row.reviewer_user_id && creator) {
+              row.reviewer_user_id = creator.user_id;
+              row.reviewer_name = creator.full_name;
+            }
+            if (!row.due_date && managerDue) row.due_date = managerDue;
           }
         }
         const notifyRows = () => {
@@ -6624,21 +6783,23 @@
           const tblWrap = document.createElement("div");
           tblWrap.className = "work-grid-wrap";
           const tbl = document.createElement("table");
-          tbl.innerHTML = `<thead><tr><th style="width:32%">Исполнитель</th><th style="width:32%">Проверяющий</th><th>Задача</th>${readOnly ? "" : `<th style="width:1%"></th>`}</tr></thead><tbody></tbody>`;
+          tbl.innerHTML = `<thead><tr><th style="width:28%">Исполнитель</th><th style="width:28%">Проверяющий</th><th style="width:150px">Срок</th><th>Задача</th>${readOnly ? "" : `<th style="width:1%"></th>`}</tr></thead><tbody></tbody>`;
           const tbody = tbl.querySelector("tbody");
           if (!rows.length) {
             const emptyTr = document.createElement("tr");
-            emptyTr.innerHTML = `<td colspan="${readOnly ? 3 : 4}" class="muted">Поручений пока нет. Нажмите «+ Строка», чтобы добавить исполнителя, проверяющего и задачу.</td>`;
+            emptyTr.innerHTML = `<td colspan="${readOnly ? 4 : 5}" class="muted">Поручений пока нет. Нажмите «+ Строка», чтобы добавить исполнителя, проверяющего и задачу.</td>`;
             tbody.append(emptyTr);
           }
           rows.forEach((row, rIdx) => {
             const tr = document.createElement("tr");
             const tdExec = document.createElement("td");
             const tdRev = document.createElement("td");
+            const tdDue = document.createElement("td");
             const tdTask = document.createElement("td");
             if (readOnly) {
               tdExec.textContent = row.executor_name || directoryMap[row.executor_user_id] || row.executor_user_id || "—";
               tdRev.textContent = row.reviewer_name || directoryMap[row.reviewer_user_id] || row.reviewer_user_id || "—";
+              tdDue.textContent = row.due_date ? new Date(row.due_date + "T00:00:00").toLocaleDateString("ru-RU") : "—";
               tdTask.textContent = row.task_text || "—";
             } else {
               tdExec.append(createPersonPicker({
@@ -6659,6 +6820,15 @@
                   notifyRows();
                 }
               }));
+              const dueInp = document.createElement("input");
+              dueInp.type = "date";
+              dueInp.value = row.due_date || "";
+              dueInp.title = "Срок сдачи, заданный руководителем";
+              dueInp.addEventListener("change", () => {
+                row.due_date = dueInp.value;
+                notifyRows();
+              });
+              tdDue.append(dueInp);
               const taskInp = document.createElement("input");
               taskInp.type = "text";
               taskInp.placeholder = "Описание задачи...";
@@ -6669,7 +6839,7 @@
               });
               tdTask.append(taskInp);
             }
-            tr.append(tdExec, tdRev, tdTask);
+            tr.append(tdExec, tdRev, tdDue, tdTask);
             if (!readOnly) {
               const tdDel = document.createElement("td");
               tdDel.append(actionBtn("Убрать", () => {
@@ -6691,7 +6861,15 @@
             bar.className = "actions";
             bar.style.marginTop = "10px";
             bar.append(actionBtn("+ Строка", () => {
-              rows.push({ executor_user_id: "", executor_name: "", reviewer_user_id: "", reviewer_name: "", task_text: "" });
+              const who = assignmentCreator(opts.doc);
+              rows.push({
+                executor_user_id: "",
+                executor_name: "",
+                reviewer_user_id: who ? who.user_id : "",
+                reviewer_name: who ? who.full_name : "",
+                due_date: assignmentManagerDue(opts.doc),
+                task_text: ""
+              });
               notifyRows();
               drawDocGrid();
             }));
@@ -6953,6 +7131,8 @@
       const roles = profileData?.user?.roles || [];
       const routes = document.querySelector("#nav-routes");
       const admin = document.querySelector("#nav-admin");
+      const createNav = document.querySelector('.nav-btn[data-path="/create"]');
+      if (createNav) createNav.hidden = !(profileData?.document_types || []).some((t) => userCanCreateType(t));
       if (routes) routes.hidden = !roles.includes("manager");
       if (admin) admin.hidden = !canManageAnyContour();
       const hierarchy = document.querySelector("#nav-hierarchy");
@@ -7444,7 +7624,7 @@
     }
 
     function typesForPlace(opts) {
-      const all = (profileData?.document_types || []).filter((t) => t.can_create);
+      const all = (profileData?.document_types || []).filter((t) => userCanCreateType(t) && (!opts?.domain || canCreateInDomain(t.code, opts.domain)));
       if (!opts) return all;
       if (opts.domain === "кадры") {
         return all.filter((t) => hrContourTypeCodes.has(t.code) || t.stream_kind === "личный_состав");
@@ -7461,6 +7641,79 @@
       }[opts.streamKey];
       if (!family) return all;
       return all.filter((t) => family.includes(t.code));
+    }
+
+    function departmentParentMap() {
+      const map = new Map();
+      for (const person of directoryList) {
+        if (person.department_code && person.department_parent_code && !map.has(person.department_code)) {
+          map.set(person.department_code, person.department_parent_code);
+        }
+      }
+      return map;
+    }
+
+    function departmentIsUnder(code, root) {
+      if (!code || !root) return false;
+      if (code === root) return true;
+      const parents = departmentParentMap();
+      const seen = new Set();
+      let current = code;
+      while (current && !seen.has(current)) {
+        if (current === root) return true;
+        seen.add(current);
+        current = parents.get(current) || "";
+      }
+      return false;
+    }
+
+    function reportsToUser(userId, managerId) {
+      if (!userId || !managerId || userId === managerId) return false;
+      const byId = new Map(directoryList.map((person) => [person.user_id, person]));
+      const seen = new Set();
+      let current = userId;
+      for (let hop = 0; hop < 12 && current && !seen.has(current); hop++) {
+        seen.add(current);
+        const person = byId.get(current);
+        const next = person && person.manager_id;
+        if (!next || next === current) return false;
+        if (next === managerId) return true;
+        current = next;
+      }
+      return false;
+    }
+
+    function inTransferScope(me, userId) {
+      if ((me.roles || []).includes("admin")) return true;
+      if (!(me.roles || []).includes("manager")) return false;
+      const person = directoryList.find((item) => item.user_id === userId);
+      if (!person || person.user_id === me.user_id) return false;
+      if (person.department_code && (person.department_code === me.department_code || departmentIsUnder(person.department_code, me.department_code))) return true;
+      return reportsToUser(userId, me.user_id);
+    }
+
+    function canTransferStep(me, step) {
+      const open = step.stage_state === "предстоит" || step.stage_state === "текущий";
+      if (!open) return false;
+      if ((me.roles || []).includes("admin")) return true;
+      if (!(me.roles || []).includes("manager")) return false;
+      const who = step.assignee_user_id || "";
+      if (!who) return false;
+      return who === me.user_id || inTransferScope(me, who);
+    }
+
+    function mountTransferPicker(block, step, me, onPick) {
+      const picker = createPersonPicker({
+        placeholder: "Кому передать...",
+        allowUser: (person) => inTransferScope(me, person.user_id),
+        onSelect: () => { if (onPick) onPick(); }
+      });
+      picker.style.marginTop = "4px";
+      const note = document.createElement("div");
+      note.className = "muted";
+      note.textContent = "Это передача: в журнале останется, от кого и кому. В списке свой отдел и подчинённые подразделения.";
+      block.append(picker, note);
+      return picker;
     }
 
     function departmentsOfOrg() {
@@ -7629,7 +7882,7 @@
             caption: taskText ? ("Поручение: " + taskText) : "Поручение",
             assignee_role: "",
             assignee_user_id: execId,
-            due_days: 3,
+            due_days: dueDaysUntil(r.due_date) || 3,
             is_blocking: true,
             is_mandatory: false,
             stage_state: "предстоит",
@@ -7689,7 +7942,7 @@
       const fType = document.querySelector("#f-type");
       const current = fType.value;
       fType.replaceChildren();
-      let list = (profileData.document_types || []).filter((t) => t.can_create);
+      let list = (profileData.document_types || []).filter((t) => userCanCreateType(t));
       if (createTypeCodes) list = list.filter((t) => createTypeCodes.includes(t.code));
       for (const t of list) fType.append(new Option(t.name, t.code));
       if (current && [...fType.options].some((o) => o.value === current)) fType.value = current;
@@ -7789,7 +8042,8 @@
           if (initialSource) sources.push(initialSource);
         } catch (err) { showError(err.message); }
       }
-      let types = (profileData.document_types || []).filter((t) => t.can_create);
+      let types = (profileData.document_types || []).filter((t) => userCanCreateType(t));
+      if (opts.domain) types = types.filter((t) => canCreateInDomain(t.code, opts.domain));
       if (opts.types) types = types.filter((t) => opts.types.includes(t.code));
       if (!types.length) {
         root.innerHTML = `<div class="panel"><h2>Создать документ</h2><p>Ваша должность не создаёт документы.</p></div>`;
@@ -7804,7 +8058,11 @@
       }
       const hasExplicitType = Boolean(selected);
       const selectedType = () => types.find((t) => t.code === selected) || null;
-      let activeContour = opts.domain || (selectedType() ? (contoursOfType(selectedType())[0] || "общий") : "общий");
+      const firstAllowedContour = (type) => contoursOfType(type).find((domain) => canCreateInDomain(type.code, domain)) || "";
+      let activeContour = "";
+      if (opts.domain && (!selected || canCreateInDomain(selected, opts.domain))) activeContour = opts.domain;
+      if (!activeContour && selectedType()) activeContour = firstAllowedContour(selectedType());
+      if (!activeContour) activeContour = firstAllowedContour(types[0]) || "";
       let customSteps = [];
       let routeDirty = false;
       let deptCode = "";
@@ -7825,6 +8083,7 @@
           assignee_role: s.assignee_role || "",
           assignee_user_id: (typeCode === "входящий" && s.assignee_role === "clerk" && regId) ? regId : "",
           due_days: s.due_days ?? 2,
+          remind_days: Number(s.remind_days) || 0,
           is_blocking: s.is_blocking !== false,
           is_mandatory: Boolean(s.is_mandatory),
           is_order_locked: Boolean(s.is_order_locked),
@@ -8019,7 +8278,7 @@
         </form>
       `;
 
-      if (opts.domain) root.querySelector("#c-domain").value = opts.domain;
+      if (activeContour) root.querySelector("#c-domain").value = activeContour;
       const pickerHost = root.querySelector("#c-person");
       const deptHost = root.querySelector("#c-dept");
       const hireMgr = root.querySelector("#c-hire-mgr");
@@ -8035,13 +8294,10 @@
       let searchContourFilter = "";
 
       const availableContourCategories = () => {
-        const roles = profileData?.user?.roles || [];
-        const seesEveryContour = roles.includes("admin") || roles.includes("manager") || roles.includes("clerk");
         const out = [];
         for (const def of contourDefs) {
           if (opts.domain && def.code !== opts.domain) continue;
-          if (!seesEveryContour && def.code !== "общий" && !hasContour(def.code, "create")) continue;
-          const items = types.filter((t) => contoursOfType(t).includes(def.code));
+          const items = types.filter((t) => contoursOfType(t).includes(def.code) && canCreateInDomain(t.code, def.code));
           if (items.length) out.push({ ...def, items });
         }
         return out;
@@ -8076,16 +8332,16 @@
 
       const selectCreateDocType = (entry) => {
         if (!entry || !entry.code) return;
+        const currentType = types.find((t) => t.code === entry.code);
+        let pickedDomain = entry.domain || "";
+        if (!pickedDomain || !canCreateInDomain(entry.code, pickedDomain)) {
+          pickedDomain = contoursOfType(currentType).find((domain) => canCreateInDomain(entry.code, domain)) || "";
+        }
+        if (!pickedDomain) return;
         clearTypeSearchError();
         selected = entry.code;
-        if (entry.domain) {
-          activeContour = entry.domain;
-          root.querySelector("#c-domain").value = entry.domain;
-        } else {
-          const currentType = types.find((t) => t.code === selected);
-          activeContour = contourOfType(currentType) || "общий";
-          root.querySelector("#c-domain").value = activeContour;
-        }
+        activeContour = pickedDomain;
+        root.querySelector("#c-domain").value = pickedDomain;
         routeDirty = false;
         customSteps = cloneTemplateSteps(selected);
         paintForm(false);
@@ -8172,7 +8428,7 @@
         const flatMatches = [];
         if (!rawQ) {
           const hist = getCreatedDocsHistory().filter((h) =>
-            types.some((t) => t.code === h.code) && (!searchContourFilter || h.domain === searchContourFilter)
+            canCreateInDomain(h.code, h.domain || "общий") && (!searchContourFilter || h.domain === searchContourFilter)
           );
           if (hist.length) {
             const hHead = document.createElement("div");
@@ -8720,6 +8976,15 @@
 
       const submit = async (andStart, postDownloadAction = null) => {
         const headErr = root.querySelector("#c-head-err");
+        const domainNow = root.querySelector("#c-domain")?.value || activeContour || "общий";
+        if (!selected || !canCreateInDomain(selected, domainNow)) {
+          if (headErr) {
+            headErr.textContent = "Этот вид в выбранном контуре создавать нельзя.";
+            headErr.hidden = false;
+          }
+          switchCreateStage("main", true);
+          return;
+        }
         if (!validateCreateMainStage()) {
           if (activeCreateStage !== "main") switchCreateStage("main", true);
           return;
@@ -8813,7 +9078,7 @@
               apply_route: false
             });
           }
-          if ((routeDirty || customSteps?.some((s) => s.auto_assigned || s.added_by_user)) && customSteps && customSteps.length) {
+          if ((routeDirty || customSteps?.some((s) => s.auto_assigned || s.added_by_user || s.remind_days > 0)) && customSteps && customSteps.length) {
             await api("/v1/documents/" + created.id + "/route/steps", "PUT", {
               steps: customSteps.map((s) => ({
                 step_id: s.step_id || "",
@@ -8821,6 +9086,7 @@
                 kind: s.kind,
                 caption: s.caption || "",
                 due_days: s.kind === "acknowledgment" ? 0 : Math.max(1, Number(s.due_days) || 2),
+                remind_on: s.kind === "acknowledgment" ? "" : (s.remind_on || ""),
                 assignee_role: s.assignee_user_id ? "" : (s.assignee_role || ""),
                 assignee_user_id: s.assignee_user_id || "",
                 is_blocking: s.kind === "acknowledgment" ? false : (s.is_blocking !== false),
@@ -9753,7 +10019,7 @@
     function openDelegateDialog() {
       return new Promise((resolve) => {
         if (!pdModal) return resolve("");
-        pdModal.querySelector("#pd-title").textContent = "Спустить поручение";
+        pdModal.querySelector("#pd-title").textContent = "Передать поручение";
         const bodyEl = pdModal.querySelector("#pd-body");
         bodyEl.replaceChildren();
         const note = document.createElement("p");
@@ -9761,13 +10027,13 @@
         note.textContent = "Задача останется у вас. У выбранного сотрудника появится своя задача на том же шаге.";
         let picked = "";
         const picker = createPersonPicker({
-          placeholder: "Кому спустить...",
+          placeholder: "Кому передать...",
           onSelect: (uid) => { picked = uid || ""; }
         });
         bodyEl.append(note, picker);
         const footEl = pdModal.querySelector("#pd-foot");
         const cancelBtn = actionBtn("Отмена", () => done(""));
-        const okBtn = actionBtn("Спустить", () => done(picker.getValue() || picked), "primary");
+        const okBtn = actionBtn("Передать", () => done(picker.getValue() || picked), "primary");
         footEl.replaceChildren(cancelBtn, okBtn);
         const closeEls = pdModal.querySelectorAll("[data-pd-close]");
         const onKey = (ev) => { if (ev.key === "Escape") done(""); };

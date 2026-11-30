@@ -31,7 +31,12 @@ func main() {
 	rate := flag.Int("rate", 1000, "offered requests per second")
 	dur := flag.Duration("duration", 5*time.Minute, "measurement window")
 	abortAfter := flag.Duration("abort-after", 8*time.Second, "stop early when the run is already off target")
+	mix := flag.String("mix", "basis", "basis or shift5: move 5% of requests from reads to writes")
 	flag.Parse()
+	if *mix != "basis" && *mix != "shift5" && *mix != "shift10" {
+		fmt.Fprintf(os.Stderr, "mix must be basis, shift5 or shift10\n")
+		os.Exit(1)
+	}
 
 	client := &http.Client{
 		Timeout: 5 * time.Second,
@@ -48,7 +53,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "users: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("users=%d creators=%d rate=%d duration=%s\n", len(users), countCreators(users), *rate, dur.String())
+	fmt.Printf("users=%d creators=%d rate=%d duration=%s mix=%s\n", len(users), countCreators(users), *rate, dur.String(), *mix)
 
 	var seq atomic.Uint64
 	docs := map[string][]string{}
@@ -93,7 +98,7 @@ func main() {
 				n := seq.Add(1)
 				u := users[int(n)%len(users)]
 				t0 := time.Now()
-				code, id, errBody := act(client, *base, u, n, docs, &docsMu)
+				code, id, errBody := act(client, *base, u, n, docs, &docsMu, *mix)
 				if id != "" {
 					docsMu.Lock()
 					if len(docs[u.UserID]) < 20 {
@@ -156,7 +161,13 @@ func main() {
 	}
 }
 
-func act(client *http.Client, base string, u employee, n uint64, docs map[string][]string, mu *sync.Mutex) (int, string, string) {
+func act(client *http.Client, base string, u employee, n uint64, docs map[string][]string, mu *sync.Mutex, mix string) (int, string, string) {
+	switch mix {
+	case "shift5":
+		return actShift(client, base, u, n, docs, mu, 566, 820, 884)
+	case "shift10":
+		return actShift(client, base, u, n, docs, mu, 531, 770, 884)
+	}
 	roll := n % 100
 	switch {
 	case roll < 60:
@@ -199,6 +210,62 @@ func act(client *http.Client, base string, u employee, n uint64, docs map[string
 		code, raw := doRaw(client, http.MethodPost, base+"/v1/documents/"+id+"/comments", u.Token, body)
 		return code, "", clip(raw)
 	}
+}
+
+func actShift(client *http.Client, base string, u employee, n uint64, docs map[string][]string, mu *sync.Mutex, registryTo, summaryTo, writeTo int) (int, string, string) {
+	roll := int(n % 1000)
+	switch {
+	case roll < registryTo:
+		code, raw := doRaw(client, http.MethodGet, base+"/v1/documents?limit=20", u.Token, nil)
+		return code, "", clip(raw)
+	case roll < summaryTo:
+		code, raw := doRaw(client, http.MethodGet, base+"/v1/tasks/summary", u.Token, nil)
+		return code, "", clip(raw)
+	case roll < writeTo:
+		if u.CanCreate {
+			return createMemo(client, base, u, n)
+		}
+		return commentOrSummary(client, base, u, n, docs, mu)
+	default:
+		return commentOrSummary(client, base, u, n, docs, mu)
+	}
+}
+
+func createMemo(client *http.Client, base string, u employee, n uint64) (int, string, string) {
+	body, _ := json.Marshal(map[string]any{
+		"type_code":                 "служебная_записка",
+		"title":                     fmt.Sprintf("[LOAD] %d", n),
+		"body":                      "[LOAD]",
+		"addressee_department_code": u.DepartmentCode,
+		"addressee_user_id":         u.UserID,
+		"importance":                "обычная",
+	})
+	code, raw := doRaw(client, http.MethodPost, base+"/v1/documents", u.Token, body)
+	if code < 200 || code >= 300 {
+		return code, "", clip(raw)
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(raw, &out)
+	return code, out.ID, ""
+}
+
+func commentOrSummary(client *http.Client, base string, u employee, n uint64, docs map[string][]string, mu *sync.Mutex) (int, string, string) {
+	mu.Lock()
+	own := docs[u.UserID]
+	var id string
+	if len(own) > 0 {
+		id = own[int(n)%len(own)]
+	}
+	mu.Unlock()
+	if id == "" {
+		code, raw := doRaw(client, http.MethodGet, base+"/v1/tasks/summary", u.Token, nil)
+		return code, "", clip(raw)
+	}
+	body, _ := json.Marshal(map[string]any{"body": "[LOAD] комментарий"})
+	code, raw := doRaw(client, http.MethodPost, base+"/v1/documents/"+id+"/comments", u.Token, body)
+	return code, "", clip(raw)
 }
 
 func clip(raw []byte) string {

@@ -12,16 +12,17 @@ import (
 )
 
 type Principal struct {
-	UserID           string   `json:"user_id"`
-	FullName         string   `json:"full_name"`
-	Position         string   `json:"position"`
-	DepartmentCode   string   `json:"department_code"`
-	DepartmentName   string   `json:"department_name"`
-	OrganizationCode string   `json:"organization_code"`
-	ManagerID        string   `json:"manager_id"`
-	TopManagerID     string   `json:"top_manager_id"`
-	Roles            []string `json:"roles"`
-	HasPOA           bool     `json:"has_power_of_attorney"`
+	UserID               string   `json:"user_id"`
+	FullName             string   `json:"full_name"`
+	Position             string   `json:"position"`
+	DepartmentCode       string   `json:"department_code"`
+	DepartmentName       string   `json:"department_name"`
+	DepartmentParentCode string   `json:"department_parent_code,omitempty"`
+	OrganizationCode     string   `json:"organization_code"`
+	ManagerID            string   `json:"manager_id"`
+	TopManagerID         string   `json:"top_manager_id"`
+	Roles                []string `json:"roles"`
+	HasPOA               bool     `json:"has_power_of_attorney"`
 }
 
 func (p Principal) Has(role string) bool {

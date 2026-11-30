@@ -19,9 +19,9 @@ import (
 )
 
 type Server struct {
-	store *store.Store
-	auth  *auth.Client
-	orch  *orch.Client
+	store  *store.Store
+	auth   *auth.Client
+	orch   *orch.Client
 	pages  *pageCache
 	actors *actorCache
 	mux    *http.ServeMux
@@ -114,6 +114,7 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	s.mux.HandleFunc("GET /v1/due-extensions", s.authed(s.listDueExtensions))
 	s.mux.HandleFunc("POST /v1/due-extensions/{id}/decide", s.authed(s.decideDueExtension))
 	s.mux.HandleFunc("GET /v1/notifications", s.authed(s.listNotifications))
+	s.mux.HandleFunc("POST /v1/notifications/{id}/read", s.authed(s.readNotification))
 	s.mux.HandleFunc("GET /v1/tasks", s.authed(s.tasks))
 	s.mux.HandleFunc("GET /v1/tasks/summary", s.authed(s.tasksSummary))
 	s.mux.HandleFunc("POST /v1/tasks/control/hide", s.authed(s.hideControlTasks))
@@ -426,6 +427,14 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, actor
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+func (s *Server) readNotification(w http.ResponseWriter, r *http.Request, _ store.Actor, _ string) {
+	if err := s.orch.MarkNotificationRead(r.Context(), r.PathValue("id")); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) tasks(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
 	q := r.URL.Query()
 	page, err := s.store.ListTasks(r.Context(), actor, limitOf(r), q.Get("cursor"), q.Get("urgent") == "true", q.Get("tab"), q.Get("include_completed") == "true")
@@ -452,6 +461,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, actor store.Acto
 		fail(w, err)
 		return
 	}
+	s.pages.forget(actor.UserID)
 	s.dispatch(r, effects)
 	writeJSON(w, http.StatusOK, doc)
 }
@@ -468,15 +478,16 @@ func (s *Server) colleagues(r *http.Request, token string) ([]store.Colleague, e
 	out := make([]store.Colleague, 0, len(people))
 	for _, person := range people {
 		out = append(out, store.Colleague{
-			UserID:           person.UserID,
-			FullName:         person.FullName,
-			Position:         person.Position,
-			DepartmentCode:   person.DepartmentCode,
-			DepartmentName:   person.DepartmentName,
-			OrganizationCode: person.OrganizationCode,
-			ManagerID:        person.ManagerID,
-			TopManagerID:     person.TopManagerID,
-			Roles:            store.MergeRoles(person.Roles, grants[person.UserID]),
+			UserID:               person.UserID,
+			FullName:             person.FullName,
+			Position:             person.Position,
+			DepartmentCode:       person.DepartmentCode,
+			DepartmentName:       person.DepartmentName,
+			DepartmentParentCode: person.DepartmentParentCode,
+			OrganizationCode:     person.OrganizationCode,
+			ManagerID:            person.ManagerID,
+			TopManagerID:         person.TopManagerID,
+			Roles:                store.MergeRoles(person.Roles, grants[person.UserID]),
 		})
 	}
 	return out, nil
@@ -484,9 +495,34 @@ func (s *Server) colleagues(r *http.Request, token string) ([]store.Colleague, e
 
 func (s *Server) dispatch(r *http.Request, effects []store.Effect) {
 	for _, effect := range effects {
+		if effect.AssigneeID != "" {
+			s.pages.forget(effect.AssigneeID)
+		}
+		if effect.AuthorID != "" {
+			s.pages.forget(effect.AuthorID)
+		}
 		switch effect.Kind {
 		case "notification":
-			if err := s.orch.Notify(r.Context(), effect.AssigneeID, effect.Title, effect.DocumentID); err != nil {
+			var err error
+			if effect.NoteKind != "" {
+				proposed := ""
+				if !effect.Due.IsZero() {
+					proposed = effect.Due.Format("2006-01-02")
+				}
+				err = s.orch.NotifyRich(r.Context(), orch.Notification{
+					RecipientUserID:  effect.AssigneeID,
+					Title:            effect.Title,
+					Body:             "Владельцу процесса направлен запрос переноса срока",
+					SourceDocumentID: effect.DocumentID,
+					Kind:             effect.NoteKind,
+					TaskID:           effect.TaskID,
+					ProposedDueAt:    proposed,
+					Reason:           effect.Reason,
+				})
+			} else {
+				err = s.orch.Notify(r.Context(), effect.AssigneeID, effect.Title, effect.DocumentID, effect.TaskID)
+			}
+			if err != nil {
 				log.Printf("notification %s: %v", effect.DocumentID, err)
 			}
 		case "platform_task":

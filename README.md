@@ -50,6 +50,14 @@ docker compose -f docker-compose.yml -f docker-compose.dev-auth.yml -f docker-co
 
 Для перехода на реальный сервис аутентификации достаточно запустить только `docker-compose.yml` и задать `AUTH_BASE_URL` на целевой endpoint. Папку `temp-auth/` и `docker-compose.dev-auth.yml` можно удалить без правок кода СЭД.
 
+## Боевая выкладка
+
+Требования к машине: [docs/Требования_к_серверу.md](docs/Требования_к_серверу.md).
+
+Как устроены проверки на pull request, сборка образов и установка на сервер: [docs/Развёртывание.md](docs/Развёртывание.md).
+
+Боевой файл — `deploy/docker-compose.production.yml`. В нём нет `temp-auth` и моков. Образы API и воркера берёт из реестра, веб-клиент читает с диска.
+
 ## Проверки и аудит
 
 ```bash

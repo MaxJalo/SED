@@ -33,15 +33,16 @@ func New(pool *pgxpool.Pool, fileRoot string, maxFile int64) *Store {
 }
 
 type Colleague struct {
-	UserID           string
-	FullName         string
-	Position         string
-	DepartmentCode   string
-	DepartmentName   string
-	OrganizationCode string
-	ManagerID        string
-	TopManagerID     string
-	Roles            []string
+	UserID               string
+	FullName             string
+	Position             string
+	DepartmentCode       string
+	DepartmentName       string
+	DepartmentParentCode string
+	OrganizationCode     string
+	ManagerID            string
+	TopManagerID         string
+	Roles                []string
 }
 
 type Effect struct {
@@ -53,6 +54,8 @@ type Effect struct {
 	Title      string    `json:"title,omitempty"`
 	RegNumber  string    `json:"reg_number,omitempty"`
 	Due        time.Time `json:"due,omitempty"`
+	NoteKind   string    `json:"note_kind,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
 }
 
 type Document struct {
@@ -134,6 +137,8 @@ type RouteStepView struct {
 	IsMandatory         bool       `json:"is_mandatory"`
 	IsOrderLocked       bool       `json:"is_order_locked"`
 	DueDays             int        `json:"due_days"`
+	RemindDays          int        `json:"remind_days,omitempty"`
+	RemindOn            string     `json:"remind_on,omitempty"`
 	ConditionRule       string     `json:"condition_rule,omitempty"`
 	AssigneeRole        string     `json:"assignee_role,omitempty"`
 	AssigneeUserID      string     `json:"assignee_user_id,omitempty"`
@@ -295,6 +300,8 @@ type RouteStepEditInput struct {
 	Kind           string `json:"kind"`
 	Caption        string `json:"caption,omitempty"`
 	DueDays        int    `json:"due_days"`
+	RemindDays     int    `json:"remind_days,omitempty"`
+	RemindOn       string `json:"remind_on,omitempty"`
 	AssigneeRole   string `json:"assignee_role,omitempty"`
 	AssigneeUserID string `json:"assignee_user_id,omitempty"`
 	IsBlocking     bool   `json:"is_blocking"`

@@ -364,7 +364,7 @@ func (s *Store) applyGridToDocumentRoute(
 		}
 		if matchedTaskID != "" || matchedStepID != "" {
 			if currentAssignee != uid {
-				updated, err := s.ReassignRoute(ctx, actor, docID, matchedTaskID, matchedStepID, uid)
+				updated, err := s.ReassignRoute(ctx, actor, colleagues, docID, matchedTaskID, matchedStepID, uid)
 				if err != nil {
 					return applied, allEffects, err
 				}
@@ -444,7 +444,7 @@ func buildDraftStepsFromAssignmentGrid(existingPath []RouteStepView, rows []map[
 			execSteps = append(execSteps, RouteStepEditInput{
 				Kind:           "execution",
 				Caption:        capLabel,
-				DueDays:        3,
+				DueDays:        dueDaysFromDate(strVal(r["due_date"]), 3),
 				AssigneeUserID: execID,
 				IsBlocking:     true,
 				AddedByUser:    true,
@@ -496,6 +496,28 @@ func buildDraftStepsFromAssignmentGrid(existingPath []RouteStepView, rows []map[
 		order++
 	}
 	return out, true
+}
+
+func dueDaysFromDate(raw string, fallback int) int {
+	raw = strings.TrimSpace(raw)
+	if len(raw) < 10 {
+		return fallback
+	}
+	day, err := time.Parse("2006-01-02", raw[:10])
+	if err != nil {
+		return fallback
+	}
+	now := time.Now().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	target := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+	days := int(target.Sub(today).Hours() / 24)
+	if days < 1 {
+		return 1
+	}
+	if days > 60 {
+		return 60
+	}
+	return days
 }
 
 func strVal(v any) string {

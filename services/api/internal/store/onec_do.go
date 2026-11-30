@@ -541,7 +541,7 @@ func (s *Store) RequestDueExtension(ctx context.Context, actor Actor, colleagues
 	if assignee != actor.UserID && !protocolAuthor {
 		return DueExtensionRequest{}, nil, ErrForbidden
 	}
-	approverID := OfficialDueApprover(colleagues, authorID)
+	approverID := authorID
 	if approverID == actor.UserID {
 		return DueExtensionRequest{}, nil, fmt.Errorf("%w: согласующий меняет срок сразу", ErrInvalid)
 	}
@@ -602,8 +602,10 @@ func (s *Store) RequestDueExtension(ctx context.Context, actor Actor, colleagues
 			DocumentID: docID,
 			TaskID:     taskID,
 			AssigneeID: approverID,
-			Title:      "Запрос переноса срока: " + docTitle,
+			Title:      "Согласование переноса срока: " + docTitle,
 			Due:        proposed,
+			NoteKind:   "due_shift_request",
+			Reason:     reason,
 		})
 	}
 	return out, effects, nil
@@ -624,7 +626,7 @@ func (s *Store) ListDueExtensions(ctx context.Context, actor Actor, scope, docID
 
 	if err := s.pool.QueryRow(ctx, `
 		SELECT
-		  COUNT(*) FILTER (WHERE r.approver_user_id = $1 AND r.status = 'ожидает'),
+		  COUNT(*) FILTER (WHERE (r.approver_user_id = $1 OR r.author_user_id = $1) AND r.requested_by <> $1 AND r.status = 'ожидает'),
 		  COUNT(*) FILTER (WHERE r.requested_by = $1 AND r.status = 'ожидает')
 		FROM due_extension_requests r
 		JOIN documents d ON d.id = r.document_id
@@ -651,7 +653,7 @@ func (s *Store) ListDueExtensions(ctx context.Context, actor Actor, scope, docID
 		JOIN route_steps s ON s.id = t.step_id
 		WHERE d.organization_code = $1
 		  AND (
-		    ($2 = 'to_author' AND r.approver_user_id = $3)
+		    ($2 = 'to_author' AND (r.approver_user_id = $3 OR r.author_user_id = $3) AND r.requested_by <> $3)
 		    OR ($2 = 'mine' AND r.requested_by = $3)
 		    OR ($2 IN ('', 'all') AND (r.approver_user_id = $3 OR r.requested_by = $3))
 		  )
@@ -715,7 +717,7 @@ func (s *Store) DecideDueExtension(ctx context.Context, actor Actor, extID strin
 	if approverID == "" {
 		approverID = item.AuthorUserID
 	}
-	if orgCode != actor.OrganizationCode || (approverID != actor.UserID && !actor.has("admin")) {
+	if orgCode != actor.OrganizationCode || (approverID != actor.UserID && item.AuthorUserID != actor.UserID && !actor.has("admin")) {
 		return DueExtensionRequest{}, nil, ErrForbidden
 	}
 	if item.Status != "ожидает" {
