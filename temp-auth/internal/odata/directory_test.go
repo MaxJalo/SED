@@ -52,4 +52,7 @@ func TestBuildDirectoryManagerChain(t *testing.T) {
 	if len(users) != 3 {
 		t.Fatalf("увольнение не должно добавлять человека, людей %d", len(users))
 	}
+	if headRankOf("Помощник руководителя") != 0 {
+		t.Fatal("помощник руководителя не должен считаться руководителем")
+	}
 }

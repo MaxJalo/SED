@@ -136,6 +136,7 @@ type RouteStepView struct {
 	IsBlocking          bool       `json:"is_blocking"`
 	IsMandatory         bool       `json:"is_mandatory"`
 	IsOrderLocked       bool       `json:"is_order_locked"`
+	IsStandardLocked    bool       `json:"is_standard_locked,omitempty"`
 	DueDays             int        `json:"due_days"`
 	RemindDays          int        `json:"remind_days,omitempty"`
 	RemindOn            string     `json:"remind_on,omitempty"`
@@ -295,17 +296,18 @@ type BookmarkItem struct {
 }
 
 type RouteStepEditInput struct {
-	StepID         string `json:"step_id,omitempty"`
-	OrderNo        int    `json:"order_no"`
-	Kind           string `json:"kind"`
-	Caption        string `json:"caption,omitempty"`
-	DueDays        int    `json:"due_days"`
-	RemindDays     int    `json:"remind_days,omitempty"`
-	RemindOn       string `json:"remind_on,omitempty"`
-	AssigneeRole   string `json:"assignee_role,omitempty"`
-	AssigneeUserID string `json:"assignee_user_id,omitempty"`
-	IsBlocking     bool   `json:"is_blocking"`
-	AddedByUser    bool   `json:"added_by_user,omitempty"`
+	StepID           string `json:"step_id,omitempty"`
+	OrderNo          int    `json:"order_no"`
+	Kind             string `json:"kind"`
+	Caption          string `json:"caption,omitempty"`
+	DueDays          int    `json:"due_days"`
+	RemindDays       int    `json:"remind_days,omitempty"`
+	RemindOn         string `json:"remind_on,omitempty"`
+	AssigneeRole     string `json:"assignee_role,omitempty"`
+	AssigneeUserID   string `json:"assignee_user_id,omitempty"`
+	IsBlocking       bool   `json:"is_blocking"`
+	AddedByUser      bool   `json:"added_by_user,omitempty"`
+	IsStandardLocked bool   `json:"is_standard_locked,omitempty"`
 }
 
 type TaskInfo struct {

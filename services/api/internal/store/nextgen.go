@@ -290,14 +290,34 @@ func (s *Store) BatchDecide(ctx context.Context, actor Actor, colleagues []Colle
 }
 
 type existingStepMeta struct {
-	ID          string
-	OrderNo     int
-	Kind        string
-	Mandatory   bool
-	OrderLocked bool
+	ID             string
+	OrderNo        int
+	Kind           string
+	Caption        string
+	AssigneeRole   string
+	AssigneeUserID string
+	DueDays        int
+	Mandatory      bool
+	OrderLocked    bool
+	StandardLocked bool
+	AddedByUser    bool
 }
 
-func validateRouteStepsEdit(existing []existingStepMeta, next []RouteStepEditInput) error {
+func canEditDraftRoute(actor Actor, doc Document, routeCreatedBy string) bool {
+	if actor.has("clerk") || actor.has("admin") || actor.has("edit") {
+		return true
+	}
+	if doc.AuthorUserID == actor.UserID {
+		return true
+	}
+	if actor.has("manager") && routeCreatedBy != "" && routeCreatedBy == actor.UserID {
+		return true
+	}
+	return false
+}
+
+func validateRouteStepsEdit(existing []existingStepMeta, next []RouteStepEditInput, allowBaseEdit ...bool) error {
+	canEditBase := len(allowBaseEdit) > 0 && allowBaseEdit[0]
 	if len(next) == 0 {
 		return fmt.Errorf("%w: маршрут не может быть пустым", ErrInvalid)
 	}
@@ -326,6 +346,26 @@ func validateRouteStepsEdit(existing []existingStepMeta, next []RouteStepEditInp
 		in, ok := nextByID[ex.ID]
 		if ex.Mandatory && !ok {
 			return fmt.Errorf("%w: нельзя удалить обязательный шаг (%s)", ErrConflict, ex.Kind)
+		}
+		if ex.StandardLocked {
+			if !ok {
+				return fmt.Errorf("%w: нельзя удалить стандартный шаг (%s)", ErrConflict, ex.Kind)
+			}
+			if in.Kind != ex.Kind || strings.TrimSpace(in.AssigneeRole) != strings.TrimSpace(ex.AssigneeRole) ||
+				(ex.AssigneeUserID != "" && strings.TrimSpace(in.AssigneeUserID) != ex.AssigneeUserID) ||
+				(ex.Caption != "" && strings.TrimSpace(in.Caption) != ex.Caption) {
+				return fmt.Errorf("%w: стандартный шаг нельзя изменять, можно только добавить", ErrConflict)
+			}
+		}
+		if !canEditBase && !ex.AddedByUser {
+			if !ok {
+				return fmt.Errorf("%w: нельзя удалить основной шаг маршрута (%s)", ErrConflict, ex.Kind)
+			}
+			if in.Kind != ex.Kind || strings.TrimSpace(in.AssigneeRole) != strings.TrimSpace(ex.AssigneeRole) ||
+				(ex.AssigneeUserID != "" && strings.TrimSpace(in.AssigneeUserID) != ex.AssigneeUserID) ||
+				(ex.DueDays > 0 && in.DueDays > 0 && in.DueDays != ex.DueDays) {
+				return fmt.Errorf("%w: основные шаги менять нельзя, можно только добавлять свои", ErrConflict)
+			}
 		}
 		if ex.OrderLocked && !hasUserAdded && ok && in.OrderNo != ex.OrderNo {
 			return fmt.Errorf("%w: нельзя менять порядок заблокированного шага (%s)", ErrConflict, ex.Kind)
@@ -396,8 +436,15 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 	if err != nil {
 		return Document{}, err
 	}
-	if doc.OrganizationCode != actor.OrganizationCode || (doc.AuthorUserID != actor.UserID && !actor.canEdit() && !actor.hasContour(doc.BusinessDomain, ContourLevelManage)) {
+	if doc.OrganizationCode != actor.OrganizationCode {
 		return Document{}, ErrForbidden
+	}
+	var routeCreatedBy string
+	if doc.RouteInstanceID != nil {
+		_ = tx.QueryRow(ctx, `SELECT COALESCE(created_by, '') FROM routes WHERE id = $1::uuid`, *doc.RouteInstanceID).Scan(&routeCreatedBy)
+	}
+	if !canEditDraftRoute(actor, doc, routeCreatedBy) {
+		return Document{}, fmt.Errorf("%w: менять маршруты может канцелярия или руководитель на своём маршруте", ErrForbidden)
 	}
 	if err := checkProtocolEditable(doc); err != nil {
 		return Document{}, err
@@ -422,11 +469,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 			return Document{}, fmt.Errorf("%w: нет шаблона маршрута", ErrConflict)
 		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO routes (id, type_id, document_id, template_id, is_template, status)
-			SELECT gen_random_uuid(), type_id, $2::uuid, id, false, 'черновик'
+			INSERT INTO routes (id, type_id, document_id, template_id, is_template, status, created_by)
+			SELECT gen_random_uuid(), type_id, $2::uuid, id, false, 'черновик', $3
 			FROM routes WHERE id = $1::uuid
 			RETURNING id::text
-		`, tplID, doc.ID).Scan(&routeID); err != nil {
+		`, tplID, doc.ID, actor.UserID).Scan(&routeID); err != nil {
 			return Document{}, err
 		}
 		tplRows, err := tx.Query(ctx, `SELECT id::text FROM route_steps WHERE route_id = $1::uuid ORDER BY order_no, kind`, tplID)
@@ -448,11 +495,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 			if err := tx.QueryRow(ctx, `
 				INSERT INTO route_steps (
 					id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
-					per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
+					per_file_approval, is_mandatory, is_order_locked, is_standard_locked, kind, caption, is_blocking, sla_enabled,
 					due_days, condition_rule, assignee_role, assignee_user_id
 				)
 				SELECT gen_random_uuid(), $2::uuid, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
-				       per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
+				       per_file_approval, is_mandatory, is_order_locked, COALESCE(is_standard_locked, false), kind, caption, is_blocking, sla_enabled,
 				       due_days, condition_rule, assignee_role, assignee_user_id
 				FROM route_steps WHERE id = $1::uuid
 				RETURNING id::text
@@ -472,7 +519,8 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 	}
 
 	exRows, err := tx.Query(ctx, `
-		SELECT id::text, order_no, kind, is_mandatory, is_order_locked
+		SELECT id::text, order_no, kind, COALESCE(caption, ''), COALESCE(assignee_role, ''), COALESCE(assignee_user_id, ''),
+		       COALESCE(due_days, 2), is_mandatory, is_order_locked, COALESCE(is_standard_locked, false), COALESCE(added_by_user, false)
 		FROM route_steps WHERE route_id = $1::uuid
 	`, routeID)
 	if err != nil {
@@ -482,7 +530,7 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 	existingMap := map[string]existingStepMeta{}
 	for exRows.Next() {
 		var m existingStepMeta
-		if err := exRows.Scan(&m.ID, &m.OrderNo, &m.Kind, &m.Mandatory, &m.OrderLocked); err != nil {
+		if err := exRows.Scan(&m.ID, &m.OrderNo, &m.Kind, &m.Caption, &m.AssigneeRole, &m.AssigneeUserID, &m.DueDays, &m.Mandatory, &m.OrderLocked, &m.StandardLocked, &m.AddedByUser); err != nil {
 			exRows.Close()
 			return Document{}, err
 		}
@@ -495,7 +543,8 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 	}
 	steps = bindRouteStepIDs(existing, steps)
 
-	if err := validateRouteStepsEdit(existing, steps); err != nil {
+	allowBase := actor.has("clerk") || actor.has("admin") || actor.has("manager")
+	if err := validateRouteStepsEdit(existing, steps, allowBase); err != nil {
 		return Document{}, err
 	}
 	for _, sIn := range steps {
@@ -534,11 +583,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 				INSERT INTO route_steps (
 					id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 					per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-					due_days, condition_rule, assignee_role, assignee_user_id, added_by_user, remind_days, remind_on
+					due_days, condition_rule, assignee_role, assignee_user_id, added_by_user, is_standard_locked, remind_days, remind_on
 				)
-				VALUES (gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false, false, false, false, $3, $9, $4, $4, $5, '', NULLIF($6, ''), NULLIF($7, ''), $8, NULLIF($10, 0), NULLIF($11, '')::date)
+				VALUES (gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false, false, false, false, $3, $9, $4, $4, $5, '', NULLIF($6, ''), NULLIF($7, ''), $8, $10, NULLIF($11, 0), NULLIF($12, '')::date)
 				RETURNING id::text
-			`, routeID, sIn.OrderNo, sIn.Kind, blocking, due, sIn.AssigneeRole, sIn.AssigneeUserID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption), sIn.RemindDays, strings.TrimSpace(sIn.RemindOn)).Scan(&newID); err != nil {
+			`, routeID, sIn.OrderNo, sIn.Kind, blocking, due, sIn.AssigneeRole, sIn.AssigneeUserID, sIn.AddedByUser, strings.TrimSpace(sIn.Caption), sIn.IsStandardLocked, sIn.RemindDays, strings.TrimSpace(sIn.RemindOn)).Scan(&newID); err != nil {
 				return Document{}, err
 			}
 			keepIDs[newID] = true
@@ -574,8 +623,15 @@ func (s *Store) ApplyDraftRouteTemplate(ctx context.Context, actor Actor, docID,
 	if err != nil {
 		return Document{}, err
 	}
-	if doc.OrganizationCode != actor.OrganizationCode || (doc.AuthorUserID != actor.UserID && !actor.canEdit() && !actor.hasContour(doc.BusinessDomain, ContourLevelManage)) {
+	if doc.OrganizationCode != actor.OrganizationCode {
 		return Document{}, ErrForbidden
+	}
+	var routeCreatedBy string
+	if doc.RouteInstanceID != nil {
+		_ = tx.QueryRow(ctx, `SELECT COALESCE(created_by, '') FROM routes WHERE id = $1::uuid`, *doc.RouteInstanceID).Scan(&routeCreatedBy)
+	}
+	if !canEditDraftRoute(actor, doc, routeCreatedBy) {
+		return Document{}, fmt.Errorf("%w: менять маршруты может канцелярия или руководитель на своём маршруте", ErrForbidden)
 	}
 	if err := checkProtocolEditable(doc); err != nil {
 		return Document{}, err
@@ -604,11 +660,11 @@ func (s *Store) ApplyDraftRouteTemplate(ctx context.Context, actor Actor, docID,
 		routeID = *doc.RouteInstanceID
 	} else {
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO routes (id, type_id, document_id, template_id, is_template, status)
-			SELECT gen_random_uuid(), type_id, $2::uuid, id, false, 'черновик'
+			INSERT INTO routes (id, type_id, document_id, template_id, is_template, status, created_by)
+			SELECT gen_random_uuid(), type_id, $2::uuid, id, false, 'черновик', $3
 			FROM routes WHERE id = $1::uuid
 			RETURNING id::text
-		`, templateID, doc.ID).Scan(&routeID); err != nil {
+		`, templateID, doc.ID, actor.UserID).Scan(&routeID); err != nil {
 			return Document{}, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE documents SET route_instance_id = $2::uuid WHERE id = $1::uuid`, doc.ID, routeID); err != nil {

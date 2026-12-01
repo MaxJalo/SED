@@ -208,6 +208,11 @@
     .card-tabs button.active, .stage-tabs button.active { background: transparent; border-color: transparent; border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
     .stage-tabs-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; flex: 0 0 auto; }
     .stage-head-bar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .paper-form .sheet .create-head-title, .create-head-title { margin: 0; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--muted); }
+    .create-curtain { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.28s ease, opacity 0.22s ease; }
+    .create-curtain > .create-curtain-inner { overflow: hidden; min-height: 0; }
+    .create-curtain.is-open { grid-template-rows: 1fr; opacity: 1; }
+    .create-curtain.is-open > .create-curtain-inner { overflow: visible; }
     .stage-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
     .stage-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
     .stage-steps-ind { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
@@ -339,7 +344,7 @@
     .step.lamp-ok { border-left-color: #2f9e44; }
     .step.lamp-warn { border-left-color: #e09f1f; }
     .step.lamp-bad { border-left-color: #d64545; }
-    .blank { background: #fff; /* border: 1px solid var(--line); */ border-radius: var(--radius-lg); overflow: hidden; }
+    .blank { background: #fff; /* border: 1px solid var(--line); */ border-radius: var(--radius-lg); overflow: visible; }
     .blank-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; padding: 22px 24px 18px; border-bottom: 1px solid var(--line); }
     .blank-head h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; }
     .blank-note { margin: 6px 0 0; max-width: 640px; color: var(--ink-70); font-size: 14px; line-height: 22px; }
@@ -1049,7 +1054,7 @@
           </label>
         </div>
 
-        <label>Содержание</label>
+        <label>Краткое описание</label>
         <textarea id="f-body" placeholder="Суть документа..."></textarea>
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -1269,7 +1274,7 @@
       if (type.stream_kind === "личный_состав" || hrContourTypeCodes.has(code) || dom === "кадры") {
         return dom === "кадры" && hasContour("кадры", "lead");
       }
-      if (roles.includes("write") || roles.includes("edit") || roles.includes("clerk") || roles.includes("manager")) return true;
+      if (dom === "общий" || roles.includes("write") || roles.includes("edit") || roles.includes("clerk") || roles.includes("manager")) return true;
       return hasContour(dom, "lead");
     }
     function userCanCreateType(type) {
@@ -3583,8 +3588,8 @@
         <div class="stage-tabs" id="doc-card-tabs" role="tablist" style="margin-top:0;">
           <button type="button" role="tab" data-ctab="overview">Основная</button>
           <button type="button" role="tab" data-ctab="builder">Маршрут</button>
-          <button type="button" role="tab" data-ctab="print">Печать</button>
           <span class="stage-tabs-sep" aria-hidden="true"></span>
+          <button type="button" role="tab" data-ctab="print">Печать</button>
           <button type="button" role="tab" data-ctab="links">Связи (${(doc.links || []).length})</button>
           <button type="button" role="tab" data-ctab="discuss">Обсуждение (${(doc.comments_reviews || []).length})</button>
           <button type="button" role="tab" data-ctab="access">Доступ и дело</button>
@@ -3658,8 +3663,8 @@
         const uid = s.assignee_user_id || "";
         const autoRole = ["author", "request_approver", "department_head", "hr_head", "department_ack"].includes(s.assignee_role)
           || (s.assignee_role === "addressee" && Boolean(doc?.addressee_user_id))
-          || (s.assignee_role === "manager" && Boolean(uid || doc?.author_user_id));
-        const covered = uid || autoRole || ((s.kind === "execution" || s.kind === "resolution") && doc?.addressee_user_id);
+          || ((s.assignee_role === "manager" || s.assignee_role === "approver") && Boolean(uid || doc?.author_user_id));
+        const covered = uid || autoRole || ((s.kind === "execution" || s.kind === "resolution") && (doc?.addressee_user_id || doc?.addressee_department_code || doc?.service_name));
         if (!covered) missing++;
       }
       return missing;
@@ -3771,8 +3776,87 @@
       return row;
     }
 
+    function canEditRouteForUser(me, doc = null) {
+      const roles = (me && me.roles) || [];
+      if (roles.includes("clerk") || roles.includes("admin") || roles.includes("edit")) return true;
+      return !doc || doc.author_user_id === me.user_id;
+    }
+
+    function canEditBaseStepsForUser(me) {
+      const roles = (me && me.roles) || [];
+      return roles.includes("clerk") || roles.includes("admin") || roles.includes("manager");
+    }
+
+    function standardDeptPresets() {
+      const depts = departmentsOfOrg();
+      const specs = [
+        { label: "Юридический отдел", re: /юрид/i, kind: "approval", due_days: 2, role: "approver" },
+        { label: "Канцелярия", re: /канцеляр|управление делами/i, kind: "registration", due_days: 1, role: "clerk" },
+        { label: "Финансовая служба", re: /финанс|бухгалт/i, kind: "approval", due_days: 2, role: "approver" }
+      ];
+      const out = [];
+      for (const spec of specs) {
+        const hit = depts.find(([, name]) => spec.re.test(name || ""));
+        const code = hit ? hit[0] : "";
+        const head = code ? departmentHeadOf(code) : "";
+        out.push({
+          label: spec.label,
+          kind: spec.kind,
+          caption: spec.label,
+          dept_code: code,
+          assignee_user_id: head,
+          assignee_role: head ? "" : spec.role,
+          due_days: spec.due_days
+        });
+      }
+      return out;
+    }
+
+    function insertStandardDeptStep(stepsList, preset, afterOrder = null) {
+      const base = (stepsList || []).map((s) => ({ ...s }));
+      const maxOrd = base.reduce((m, s) => Math.max(m, Number(s.order_no) || 0), 0);
+      const targetOrder = afterOrder == null ? maxOrd + 1 : afterOrder + 1;
+      const newStep = {
+        step_id: "",
+        order_no: targetOrder,
+        parallel_group: null,
+        kind: preset.kind || "approval",
+        caption: preset.caption || preset.label,
+        dept_code: preset.dept_code || "",
+        assignee_role: preset.assignee_user_id ? "" : (preset.assignee_role || "approver"),
+        assignee_user_id: preset.assignee_user_id || "",
+        due_days: preset.due_days || 2,
+        remind_days: 0,
+        is_blocking: true,
+        is_mandatory: false,
+        is_order_locked: true,
+        is_standard_locked: true,
+        stage_state: "предстоит",
+        added_by_user: true
+      };
+      return normalizeRouteStepOrders([...base, newStep]);
+    }
+
+    function appendStandardDeptButtons(host, onPick) {
+      if (!host) return;
+      for (const preset of standardDeptPresets()) {
+        const btn = actionBtn("+ " + preset.label, () => onPick(preset), "ghost");
+        btn.title = "Добавить стандартный отдел (после добавления шаг нельзя изменить)";
+        host.append(btn);
+      }
+    }
+
     function mountInlineStepEditor(block, step, opts = {}) {
       const { onMutate, onRemove } = opts;
+      if (step.is_standard_locked) {
+        const lockNote = document.createElement("span");
+        lockNote.className = "muted";
+        lockNote.style.fontSize = "11.5px";
+        lockNote.textContent = "Стандартный отдел · изменять нельзя";
+        block.append(lockNote);
+        appendStepReminder(block, step, onMutate);
+        return;
+      }
       const inferredDept = step.dept_code
         || (step.assignee_user_id ? (directoryList.find((u) => u.user_id === step.assignee_user_id)?.department_code || "") : "");
       const whoTextOf = () => step.assignee_user_id
@@ -3903,6 +3987,16 @@
         block.append(headRow, whoEl, deptPicker, personPicker, daysRow);
         const remindRow = appendStepReminder(block, step, onMutate);
         kindSel.addEventListener("change", () => { remindRow.hidden = step.kind === "acknowledgment"; });
+        return;
+      }
+
+      if (!canEditBaseStepsForUser(profileData?.user)) {
+        const lockNote = document.createElement("span");
+        lockNote.className = "muted";
+        lockNote.style.fontSize = "11.5px";
+        lockNote.textContent = "Основной этап · можно только добавить свой";
+        block.append(lockNote);
+        appendStepReminder(block, step, onMutate);
         return;
       }
 
@@ -4293,8 +4387,8 @@
 
     function renderCardOverview(box, doc, me, isClosed, onStageSync = null) {
       const canRevise = !isClosed && doc.status !== "Отклонён" && canEditDoc(me, doc);
-      const canEditRoute = !doc.route_started && !isClosed && doc.status !== "Отклонён" && (doc.author_user_id === me.user_id || canEditDoc(me, doc));
-      const canChangeAfterStart = Boolean(doc.route_started) && !isClosed && doc.status !== "Отклонён" && (me.roles.includes("admin") || me.roles.includes("manager"));
+      const canEditRoute = !doc.route_started && !isClosed && doc.status !== "Отклонён" && canEditRouteForUser(me, doc);
+      const canChangeAfterStart = Boolean(doc.route_started) && !isClosed && doc.status !== "Отклонён" && (me.roles.includes("admin") || me.roles.includes("clerk") || me.roles.includes("manager"));
       const vis = visibleFieldsForType(doc.type_code, doc);
       const statusBadge = doc.reg_number
         ? `<span class="pill ok">№ ${esc(doc.reg_number)}</span> <span class="pill">${esc(doc.status)}</span>`
@@ -4316,6 +4410,7 @@
         is_blocking: s.is_blocking !== false,
         is_mandatory: Boolean(s.is_mandatory),
         is_order_locked: Boolean(s.is_order_locked),
+        is_standard_locked: Boolean(s.is_standard_locked),
         stage_state: s.stage_state || "предстоит",
         plan_due_at: s.plan_due_at || null,
         remind_days: Number(s.remind_days) || 0,
@@ -4342,7 +4437,8 @@
           assignee_role: s.assignee_user_id ? "" : (s.assignee_role || ""),
           assignee_user_id: s.assignee_user_id || "",
           is_blocking: s.kind === "acknowledgment" ? false : (s.is_blocking !== false),
-          added_by_user: Boolean(s.added_by_user)
+          added_by_user: Boolean(s.added_by_user),
+          is_standard_locked: Boolean(s.is_standard_locked)
         }));
         await api("/v1/documents/" + doc.id + "/route/steps", "PUT", { steps: payloadSteps });
         routeState.dirty = false;
@@ -4354,11 +4450,10 @@
             <button type="button" data-goto-stage="overview">Основная</button>
             <span>·</span>
             <button type="button" data-goto-stage="builder">Маршрут</button>
-            <span>·</span>
-            <button type="button" data-goto-stage="print">Печать</button>
           </div>
           <div class="actions" style="margin:0;">
             <button type="button" class="ghost" data-prev-stage>Назад</button>
+            <button type="button" class="primary" data-launch-stage hidden>Запустить</button>
             <button type="button" class="primary" data-next-stage>Следующий шаг</button>
           </div>
         </div>
@@ -4655,26 +4750,28 @@
           await navigate("/documents/" + created.id);
         }, "primary"));
       }
-      if (!isClosed && doc.author_user_id === me.user_id && ["Черновик", "Возвращён на доработку", "Отозван автором", "Зарегистрирован"].includes(doc.status) && !doc.route_started) {
-        topBtns.append(actionBtn("Запустить", async () => {
-          const errEl = box.querySelector("#ov-route-launch-err");
-          if (errEl) errEl.style.display = "none";
-          if (canEditRoute && routeState.dirty) {
-            await saveDraftRouteSteps();
+      const canLaunchDoc = !isClosed && doc.author_user_id === me.user_id && ["Черновик", "Возвращён на доработку", "Отозван автором", "Зарегистрирован"].includes(doc.status) && !doc.route_started;
+      const launchOpenDocument = async () => {
+        const errEl = box.querySelector("#ov-route-launch-err");
+        if (errEl) errEl.style.display = "none";
+        if (canEditRoute && routeState.dirty) {
+          await saveDraftRouteSteps();
+        }
+        const gaps = routeGaps(doc, canEditRoute ? routeState.steps : null);
+        if (gaps > 0 && canEditRoute) {
+          switchCardStage("builder");
+          if (errEl) {
+            errEl.textContent = `Не назначены участники на ${gaps} этап(ах) в цепочке маршрута.`;
+            errEl.style.display = "block";
           }
-          const gaps = routeGaps(doc, canEditRoute ? routeState.steps : null);
-          if (gaps > 0) {
-            switchCardStage("builder");
-            if (errEl) {
-              errEl.textContent = `Не назначены участники на ${gaps} этап(ах) в цепочке маршрута.`;
-              errEl.style.display = "block";
-            }
-            box.querySelector("#ov-route-flow")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-            return;
-          }
-          await api("/v1/documents/" + doc.id + "/route", "POST", { action: "start" });
-          await renderDocumentPage(doc.id, true);
-        }, "primary"));
+          box.querySelector("#ov-route-flow")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          return;
+        }
+        await api("/v1/documents/" + doc.id + "/route", "POST", { action: "start" });
+        await renderDocumentPage(doc.id, true);
+      };
+      if (canLaunchDoc) {
+        topBtns.append(actionBtn("Запустить", launchOpenDocument, "primary"));
       }
       if (!isClosed && doc.author_user_id === me.user_id && doc.status === "Возвращён на доработку") {
         topBtns.append(actionBtn("Отметить учёт замечаний", async () => {
@@ -4964,7 +5061,7 @@
         text.id = "ov-body-text";
         text.value = doc.body || "";
         text.rows = 4;
-        facts.append(fieldWrap("Содержание", text, true));
+        facts.append(fieldWrap("Краткое описание", text, true));
         const fitBody = () => {
           text.style.height = "auto";
           text.style.height = Math.max(108, text.scrollHeight) + "px";
@@ -4991,7 +5088,7 @@
         }
         const bodyCell = document.createElement("div");
         bodyCell.className = "card-kv wide";
-        bodyCell.innerHTML = `<span class="k">Содержание</span><div class="ov-body-read">${doc.body ? esc(doc.body) : `<span class="muted">Содержание не заполнено.</span>`}</div>`;
+        bodyCell.innerHTML = `<span class="k">Краткое описание</span><div class="ov-body-read">${doc.body ? esc(doc.body) : `<span class="muted">Краткое описание не заполнено.</span>`}</div>`;
         facts.append(bodyCell);
       }
 
@@ -5020,7 +5117,7 @@
           <div class="poka-check ${missing ? "is-warn" : "is-ready"}" style="margin-bottom:0;">
             <strong>${missing ? "Маршрут ещё не запущен" : "Готово к запуску маршрута"}</strong>
             <ul class="poka-check-list">
-              <li class="${missing ? "fail" : "ok"}"><span class="nf">${missing ? "&#xf071;" : "&#xf00c;"}</span>${missing ? ("Не назначены участники на " + missing + " этап(ах).") : "Нажмите «Запустить»: задача появится у первого этапа."}</li>
+              <li class="${missing ? (canEditRoute ? "fail" : "ok") : "ok"}"><span class="nf">${missing ? (canEditRoute ? "&#xf071;" : "&#xf0eb;") : "&#xf00c;"}</span>${missing ? (canEditRoute ? ("Не назначены участники на " + missing + " этап(ах).") : ("Этапы без автоматического назначения (" + missing + ") пойдут в канцелярию для указания ответственных.")) : "Нажмите «Запустить»: задача появится у первого этапа."}</li>
               ${hints.map((line) => `<li class="ok"><span class="nf">&#xf0eb;</span>${esc(line)}</li>`).join("")}
             </ul>
           </div>`;
@@ -5029,8 +5126,8 @@
       flowHost?.parentElement?.querySelector(":scope > .control-due-bar")?.remove();
       if (!doc.route_started) {
         routeHint.textContent = canEditRoute
-          ? "Нажмите + на стрелке ↓, чтобы вставить свой этап, или выберите отдел/сотрудника прямо на шаге."
-          : "Маршрут ещё не запущен.";
+          ? "Нажмите + на стрелке ↓, чтобы вставить этап, или добавьте стандартный отдел кнопками ниже."
+          : (!doc.route_started ? "Маршрут идёт по стандарту. Изменять этапы может канцелярия или руководитель на своём маршруте." : "Маршрут ещё не запущен.");
 
         const syncRouteActions = () => {
           routeActsHost.replaceChildren();
@@ -5041,6 +5138,11 @@
             routeState.dirty = true;
             paintOverviewRoute();
           }));
+          appendStandardDeptButtons(routeActsHost, (preset) => {
+            routeState.steps = insertStandardDeptStep(routeState.steps, preset);
+            routeState.dirty = true;
+            paintOverviewRoute();
+          });
           if (routeState.dirty) {
             routeActsHost.append(actionBtn("Сохранить маршрут", async () => {
               await saveDraftRouteSteps();
@@ -5345,13 +5447,19 @@
         });
       });
 
-      const stageOrder = ["overview", "builder", "print"];
-      let currentStage = stageOrder.includes(activeCardTab) ? activeCardTab : "overview";
+      const stageOrder = ["overview", "builder"];
+      let currentStage = ["overview", "builder", "print"].includes(activeCardTab) ? activeCardTab : "overview";
       const headRight = box.querySelector("#doc-head-right");
       let topNextBtn = null;
+      let topLaunchBtn = null;
       if (headRight) {
         if (canRevise || canEditRoute) {
           headRight.append(actionBtn("Сохранить", saveOpenDocument));
+        }
+        if (canLaunchDoc) {
+          topLaunchBtn = actionBtn("Запустить", launchOpenDocument, "primary");
+          topLaunchBtn.hidden = currentStage !== "builder";
+          headRight.append(topLaunchBtn);
         }
         topNextBtn = actionBtn("Следующий шаг", () => {
           const idx = stageOrder.indexOf(currentStage);
@@ -5415,8 +5523,8 @@
       };
 
       function switchCardStage(stage, skipGuard = false) {
-        if (!stageOrder.includes(stage)) stage = "overview";
-        if (!skipGuard && stage !== "overview" && currentStage === "overview" && !validateOverviewMainStage()) {
+        if (!["overview", "builder", "print"].includes(stage)) stage = "overview";
+        if (!skipGuard && stage === "builder" && currentStage === "overview" && !validateOverviewMainStage()) {
           if (onStageSync) onStageSync("overview");
           return false;
         }
@@ -5426,23 +5534,33 @@
         box.querySelector("#ov-stage-route").hidden = stage !== "builder";
         box.querySelector("#ov-stage-print").hidden = stage !== "print";
         if (topNextBtn) {
-          topNextBtn.disabled = stage === "print";
-          topNextBtn.hidden = stage === "print";
+          topNextBtn.disabled = stage !== "overview";
+          topNextBtn.hidden = stage !== "overview";
+        }
+        if (topLaunchBtn) {
+          topLaunchBtn.hidden = !canLaunchDoc || stage !== "builder";
         }
         box.querySelectorAll("[data-goto-stage]").forEach((btn) => {
           btn.classList.toggle("active", btn.dataset.gotoStage === stage);
         });
         box.querySelectorAll("[data-prev-stage]").forEach((btn) => {
-          btn.hidden = stage === "overview";
+          btn.hidden = stage !== "builder";
         });
         box.querySelectorAll("[data-next-stage]").forEach((btn) => {
-          btn.hidden = stage === "print";
+          btn.hidden = stage !== "overview";
+        });
+        box.querySelectorAll("[data-launch-stage]").forEach((btn) => {
+          btn.hidden = !canLaunchDoc || stage !== "builder";
         });
         if (stage === "print" && !printFrameLoaded) {
           loadPrintStagePreview();
         }
         return true;
       }
+
+      box.querySelectorAll("[data-launch-stage]").forEach((btn) => {
+        btn.addEventListener("click", () => launchOpenDocument().catch((err) => showError(err.message)));
+      });
 
       box.querySelectorAll("[data-goto-stage]").forEach((btn) => {
         btn.addEventListener("click", () => switchCardStage(btn.dataset.gotoStage));
@@ -5511,14 +5629,15 @@
         }
         return;
       }
-      if (!canEditDoc(me, doc)) {
-        box.innerHTML = `<p class="muted">Настраивать шаги до старта может автор, делопроизводитель или сотрудник с правом изменения.</p>`;
+      if (!canEditRouteForUser(me, doc)) {
+        box.innerHTML = `<p class="muted">Маршрут идёт по стандарту. Изменять этапы до старта может канцелярия или руководитель на своём маршруте.</p>`;
         return;
       }
       let draftSteps = (doc.route_path || []).map((s) => ({
         step_id: s.step_id || "", order_no: s.order_no, kind: s.kind, due_days: s.due_days || 2, remind_days: Number(s.remind_days) || 0,
         assignee_role: s.assignee_role || "", assignee_user_id: s.assignee_user_id || "",
         is_blocking: s.is_blocking !== false, is_mandatory: Boolean(s.is_mandatory), is_order_locked: Boolean(s.is_order_locked),
+        is_standard_locked: Boolean(s.is_standard_locked),
         added_by_user: !!s.added_by_user, stage_state: "предстоит"
       }));
       const insertAtBuilder = (afterOrder) => {
@@ -7133,7 +7252,7 @@
       const admin = document.querySelector("#nav-admin");
       const createNav = document.querySelector('.nav-btn[data-path="/create"]');
       if (createNav) createNav.hidden = !(profileData?.document_types || []).some((t) => userCanCreateType(t));
-      if (routes) routes.hidden = !roles.includes("manager");
+      if (routes) routes.hidden = !(roles.includes("clerk") || roles.includes("manager") || roles.includes("admin"));
       if (admin) admin.hidden = !canManageAnyContour();
       const hierarchy = document.querySelector("#nav-hierarchy");
       if (hierarchy) hierarchy.hidden = !(roles.includes("admin") || roles.includes("manager") || hasContour("кадры", "view"));
@@ -7507,17 +7626,18 @@
     }
 
     function routeStepRow(step, index) {
+      const locked = Boolean(step.is_mandatory || step.is_standard_locked);
       const kinds = Object.entries(stepKindLabels).map(([code, label]) => `<option value="${code}" ${step.kind === code ? "selected" : ""}>${label}</option>`).join("");
       const roles = ["author", "clerk", "manager", "approver", "signer", "executor", "observer", "controller"].map((role) => `<option value="${role}" ${step.assignee_role === role ? "selected" : ""}>${esc(roleLabels[role] || role)}</option>`).join("");
-      return `<tr data-idx="${index}">
+      return `<tr data-idx="${index}" data-id="${esc(step.id || "")}" data-mandatory="${step.is_mandatory ? "1" : "0"}" data-std="${step.is_standard_locked ? "1" : "0"}">
         <td><input data-f="order_no" type="number" min="1" value="${step.order_no}" style="width:64px"></td>
         <td><input data-f="parallel_group" type="number" min="1" value="${step.parallel_group ?? ""}" style="width:64px" placeholder="—"></td>
-        <td><select data-f="kind">${kinds}</select></td>
-        <td><input data-f="caption" type="text" value="${esc(step.caption || "")}" placeholder="Подпись шага" style="min-width:140px"></td>
-        <td><select data-f="assignee_role">${roles}</select></td>
+        <td><select data-f="kind" ${locked ? "disabled" : ""}>${kinds}</select></td>
+        <td><input data-f="caption" type="text" value="${esc(step.caption || "")}" placeholder="Подпись шага" style="min-width:140px" ${step.is_standard_locked ? "readonly" : ""}></td>
+        <td><select data-f="assignee_role" ${locked ? "disabled" : ""}>${roles}</select></td>
         <td><input data-f="due_days" type="number" min="0" max="60" value="${step.due_days}" style="width:72px"></td>
         <td><input data-f="blocking" type="checkbox" ${step.blocking ? "checked" : ""}></td>
-        <td><button type="button" data-drop="${index}">Убрать</button></td>
+        <td>${locked ? `<span class="muted">Стандарт</span>` : `<button type="button" data-drop="${index}">Убрать</button>`}</td>
       </tr>`;
     }
 
@@ -7527,39 +7647,45 @@
         const value = (name) => row.querySelector(`[data-f="${name}"]`);
         const parallel = value("parallel_group").value.trim();
         return {
+          id: row.dataset.id || "",
           order_no: Number(value("order_no").value || 0),
           parallel_group: parallel === "" ? null : Number(parallel),
           kind: value("kind").value,
           caption: value("caption").value.trim(),
           assignee_role: value("assignee_role").value,
           due_days: Number(value("due_days").value || 0),
-          blocking: value("blocking").checked
+          blocking: value("blocking").checked,
+          is_mandatory: row.dataset.mandatory === "1",
+          is_standard_locked: row.dataset.std === "1"
         };
       });
     }
 
     async function renderRouteTemplatesPage() {
       const roles = profileData?.user?.roles || [];
+      const meId = profileData?.user?.user_id || "";
       const root = document.querySelector("#view-root");
-      if (!roles.includes("manager")) {
-        root.innerHTML = `<div class="panel"><h2>Маршруты</h2><p>Шаблоны настраивает владелец процесса, роль руководителя.</p></div>`;
+      if (!roles.includes("clerk") && !roles.includes("manager") && !roles.includes("admin")) {
+        root.innerHTML = `<div class="panel"><h2>Маршруты</h2><p>Шаблоны маршрутов настраивает канцелярия или руководитель для своих маршрутов.</p></div>`;
         return;
       }
       if (!routeCatalog.length) routeCatalog = (await api("/v1/route-templates")).items || [];
       if (!routeDraft && routeCatalog.length) routeDraft = structuredClone(routeCatalog[0]);
-      const current = routeDraft || { id: "", type_name: "", basis: "", steps: [] };
+      const current = routeDraft || { id: "", type_name: "", basis: "", created_by: "", steps: [] };
+      const canEditTemplate = roles.includes("clerk") || roles.includes("admin") || (roles.includes("manager") && current.created_by === meId);
       const choices = routeCatalog.map((item) => `<option value="${esc(item.id)}" ${item.id === current.id ? "selected" : ""}>${esc(item.type_name)}</option>`).join("");
       root.innerHTML = `
         <h1 class="page-title">Маршруты</h1>
-        <p class="page-lead muted">Базовые цепочки взяты из концепций юридического лица и группы компаний. Одинаковый номер этапа и номер группы означают параллельные проверки. Новые карточки берут сохранённый шаблон. Уже запущенный маршрут не меняется.</p>
+        <p class="page-lead muted">${canEditTemplate
+          ? "Одинаковый номер этапа и номер группы означают параллельные проверки. Стандартные и обязательные шаги менять нельзя."
+          : "Системные и чужие шаблоны просматриваются только для чтения. Изменять их может канцелярия."}</p>
         <div class="panel">
           <div class="row"><label>Вид <select id="route-pick">${choices}</select></label></div>
           <p>${esc(current.basis || "")}</p>
           <table><thead><tr><th>Этап</th><th>Группа</th><th>Шаг</th><th>Подпись</th><th>Роль</th><th>Дней</th><th>Ждёт</th><th></th></tr></thead>
           <tbody id="route-steps">${(current.steps || []).map(routeStepRow).join("")}</tbody></table>
-          <div class="row" style="margin-top:12px">
-            <button type="button" id="route-add">Добавить шаг</button>
-            <button class="primary" type="button" id="route-save">Сохранить шаблон</button>
+          <div class="row" id="route-tpl-btns" style="margin-top:12px">
+            ${canEditTemplate ? `<button type="button" id="route-add">Добавить шаг</button><button class="primary" type="button" id="route-save">Сохранить шаблон</button>` : ""}
           </div>
         </div>`;
       root.querySelector("#route-pick").onchange = () => {
@@ -7567,12 +7693,32 @@
         routeDraft = structuredClone(routeCatalog.find((item) => item.id === id) || null);
         renderRouteTemplatesPage();
       };
-      root.querySelector("#route-add").onclick = () => {
-        routeDraft.steps = readRouteDraft();
-        const last = routeDraft.steps[routeDraft.steps.length - 1];
-        routeDraft.steps.push({ order_no: (last?.order_no || 0) + 1, parallel_group: null, kind: "approval", caption: "", assignee_role: "approver", due_days: 2, blocking: true });
-        renderRouteTemplatesPage();
-      };
+      const addStepBtn = root.querySelector("#route-add");
+      if (addStepBtn) {
+        addStepBtn.onclick = () => {
+          routeDraft.steps = readRouteDraft();
+          const last = routeDraft.steps[routeDraft.steps.length - 1];
+          routeDraft.steps.push({ order_no: (last?.order_no || 0) + 1, parallel_group: null, kind: "approval", caption: "", assignee_role: "approver", due_days: 2, blocking: true });
+          renderRouteTemplatesPage();
+        };
+      }
+      if (canEditTemplate) {
+        appendStandardDeptButtons(root.querySelector("#route-tpl-btns"), (preset) => {
+          routeDraft.steps = readRouteDraft();
+          const last = routeDraft.steps[routeDraft.steps.length - 1];
+          routeDraft.steps.push({
+            order_no: (last?.order_no || 0) + 1,
+            parallel_group: null,
+            kind: preset.kind || "approval",
+            caption: preset.caption || preset.label,
+            assignee_role: preset.assignee_role || "approver",
+            due_days: preset.due_days || 2,
+            blocking: true,
+            is_standard_locked: true
+          });
+          renderRouteTemplatesPage();
+        });
+      }
       root.querySelectorAll("[data-drop]").forEach((btn) => {
         btn.onclick = () => {
           const steps = readRouteDraft();
@@ -7581,15 +7727,18 @@
           renderRouteTemplatesPage();
         };
       });
-      root.querySelector("#route-save").onclick = async () => {
-        try {
-          const saved = await api("/v1/route-templates/" + current.id, "PUT", { steps: readRouteDraft() });
-          routeCatalog = routeCatalog.map((item) => item.id === saved.id ? saved : item);
-          routeDraft = structuredClone(saved);
-          showError("");
-          await renderRouteTemplatesPage();
-        } catch (err) { showError(err.message); }
-      };
+      const saveTplBtn = root.querySelector("#route-save");
+      if (saveTplBtn) {
+        saveTplBtn.onclick = async () => {
+          try {
+            const saved = await api("/v1/route-templates/" + current.id, "PUT", { steps: readRouteDraft() });
+            routeCatalog = routeCatalog.map((item) => item.id === saved.id ? saved : item);
+            routeDraft = structuredClone(saved);
+            showError("");
+            await renderRouteTemplatesPage();
+          } catch (err) { showError(err.message); }
+        };
+      }
     }
 
     async function renderProfilePage() {
@@ -7684,8 +7833,9 @@
     }
 
     function inTransferScope(me, userId) {
-      if ((me.roles || []).includes("admin")) return true;
-      if (!(me.roles || []).includes("manager")) return false;
+      const roles = me.roles || [];
+      if (roles.includes("admin") || roles.includes("clerk")) return true;
+      if (!roles.includes("manager")) return false;
       const person = directoryList.find((item) => item.user_id === userId);
       if (!person || person.user_id === me.user_id) return false;
       if (person.department_code && (person.department_code === me.department_code || departmentIsUnder(person.department_code, me.department_code))) return true;
@@ -7695,8 +7845,9 @@
     function canTransferStep(me, step) {
       const open = step.stage_state === "предстоит" || step.stage_state === "текущий";
       if (!open) return false;
-      if ((me.roles || []).includes("admin")) return true;
-      if (!(me.roles || []).includes("manager")) return false;
+      const roles = me.roles || [];
+      if (roles.includes("admin") || roles.includes("clerk")) return true;
+      if (!roles.includes("manager")) return false;
       const who = step.assignee_user_id || "";
       if (!who) return false;
       return who === me.user_id || inTransferScope(me, who);
@@ -7825,9 +7976,11 @@
           }
           continue;
         }
-        if ((s.assignee_role === "department_head" || s.assignee_role === "manager") && (!s.assignee_user_id || s.auto_assigned)) {
+        if ((s.assignee_role === "department_head" || s.assignee_role === "manager" || s.assignee_role === "approver") && (!s.assignee_user_id || s.auto_assigned)) {
           const dCode = (s.assignee_role === "department_head" ? (targetDept || authorDept) : (authorDept || targetDept));
-          let head = dCode ? departmentHeadOf(dCode) : "";
+          let head = (s.assignee_role === "approver" && authorObj?.manager_id && authorObj.manager_id !== authorId)
+            ? authorObj.manager_id
+            : (dCode ? departmentHeadOf(dCode) : "");
           if ((!head || head === authorId) && authorObj?.manager_id && authorObj.manager_id !== authorId) {
             head = authorObj.manager_id;
           }
@@ -7848,7 +8001,7 @@
           }
           continue;
         }
-        if (s.assignee_role === "addressee" && (!s.assignee_user_id || s.auto_assigned)) {
+        if ((s.assignee_role === "addressee" || s.assignee_role === "executor" || s.kind === "execution" || s.kind === "resolution") && (!s.assignee_user_id || s.auto_assigned)) {
           const addr = targetPersonId || (isHRRequestType(ctx.typeCode || "") ? authorId : "");
           if (addr) {
             const u = directoryList.find((x) => x.user_id === addr);
@@ -8068,6 +8221,8 @@
       let deptCode = "";
       let personId = "";
       let createAssignmentRows = [];
+      let createdDocId = "";
+      const uploadedCreateFiles = new Set();
 
       const cloneTemplateSteps = (typeCode) => {
         if (!typeCode) return [];
@@ -8087,6 +8242,7 @@
           is_blocking: s.is_blocking !== false,
           is_mandatory: Boolean(s.is_mandatory),
           is_order_locked: Boolean(s.is_order_locked),
+          is_standard_locked: Boolean(s.is_standard_locked),
           stage_state: "предстоит",
           added_by_user: false
         }));
@@ -8107,8 +8263,6 @@
             <button type="button" data-c-goto="main">Основная</button>
             <span>·</span>
             <button type="button" data-c-goto="route">Маршрут</button>
-            <span>·</span>
-            <button type="button" data-c-goto="print">Печать</button>
           </div>
           <div class="actions" style="margin:0;">
             <button type="button" class="ghost" data-c-prev>Назад</button>
@@ -8125,16 +8279,16 @@
               <div class="stage-head-bar">
                 <div style="display:flex; flex-direction:column; gap:6px; min-width:0; flex:1 1 320px;">
                   <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <h2 style="margin:0;">Новый документ</h2>
+                    <h2 class="create-head-title">Новый документ</h2>
                     <span class="pill cur">Черновик</span>
                     <span id="c-selected-contour-pill"></span>
             </div>
                   <span id="c-kind-title" hidden></span>
                 </div>
                 <div class="stage-head-right">
-                  <button type="submit" id="c-save-top">Сохранить</button>
+                  <button type="submit" id="c-save-top" hidden>Сохранить</button>
                   <button type="button" class="primary" id="c-top-start" hidden>Создать и запустить</button>
-                  <button type="button" class="primary" id="c-top-next">Следующий шаг</button>
+                  <button type="button" class="primary" id="c-top-next" hidden>Следующий шаг</button>
                 </div>
               </div>
 
@@ -8143,9 +8297,12 @@
                 <div id="c-doc-search-results" class="doc-head-search-results" hidden></div>
               </div>
 
+              <div class="create-curtain" id="c-curtain">
+              <div class="create-curtain-inner">
               <div class="stage-tabs" id="c-stage-tabs" role="tablist" style="margin-top:4px;">
                 <button type="button" role="tab" data-cstage="main" class="active">Основная</button>
                 <button type="button" role="tab" data-cstage="route">Маршрут</button>
+                <span class="stage-tabs-sep" aria-hidden="true"></span>
                 <button type="button" role="tab" data-cstage="print">Печать</button>
               </div>
               <p class="field-err" id="c-head-err" hidden></p>
@@ -8215,7 +8372,7 @@
                     <label id="c-amount-wrap" class="f">Сумма <input id="c-amount" type="number" step="0.01"></label>
                     <label id="c-period-start-wrap" class="f" hidden><span id="c-period-start-lbl">Дата начала</span> <input id="c-period-start" type="date"></label>
                     <label id="c-period-end-wrap" class="f" hidden>Дата окончания <input id="c-period-end" type="date"></label>
-                    <label class="wide" id="c-body-wrap"><span>Содержание <span class="req" data-req="body">*</span></span> <textarea id="c-body"></textarea></label>
+                    <label class="wide" id="c-body-wrap"><span>Краткое описание <span class="req" data-req="body">*</span></span> <textarea id="c-body"></textarea></label>
               </div>
             </section>
 
@@ -8268,10 +8425,19 @@
                     <button type="button" class="primary" id="c-btn-dl-form">Сохранить и скачать печатную форму</button>
                   </div>
                   <div class="actions" style="margin:0;">
+                    <button type="button" id="c-btn-dl-card">Титульник и карточка (.docx)</button>
                     <button type="button" id="c-btn-dl-approval">Лист согласования (.docx)</button>
                   </div>
                 </div>
-                ${renderCreateStageFooterHTML()}
+                <div id="c-print-assignments" class="banner" style="margin-top:12px;" hidden></div>
+                <div class="stage-footer">
+                  <div class="actions" style="margin:0;">
+                    <button type="button" class="ghost" data-c-goto="main">К заполнению</button>
+                    <button type="button" class="primary" data-c-start>Создать и запустить</button>
+                  </div>
+                </div>
+              </div>
+              </div>
               </div>
             </div>
           </div>
@@ -8330,6 +8496,19 @@
         }
       };
 
+      const curtainEl = root.querySelector("#c-curtain");
+      const saveTopBtn = root.querySelector("#c-save-top");
+      const syncCurtain = () => {
+        const hasType = Boolean(selected && types.some((t) => t.code === selected));
+        if (curtainEl) curtainEl.classList.toggle("is-open", hasType);
+        if (saveTopBtn) saveTopBtn.hidden = !hasType;
+        if (topNextCreateBtn) {
+          topNextCreateBtn.hidden = !hasType || activeCreateStage !== "main";
+          topNextCreateBtn.disabled = !hasType || activeCreateStage !== "main";
+        }
+        if (topStartCreateBtn) topStartCreateBtn.hidden = !hasType || activeCreateStage === "main";
+      };
+
       const selectCreateDocType = (entry) => {
         if (!entry || !entry.code) return;
         const currentType = types.find((t) => t.code === entry.code);
@@ -8339,12 +8518,15 @@
         }
         if (!pickedDomain) return;
         clearTypeSearchError();
+        const hadType = Boolean(selected);
+        const typeChanged = selected !== entry.code;
         selected = entry.code;
         activeContour = pickedDomain;
         root.querySelector("#c-domain").value = pickedDomain;
         routeDirty = false;
         customSteps = cloneTemplateSteps(selected);
-        paintForm(false);
+        paintForm(hadType);
+        if (typeChanged) switchCreateStage("main", true);
         if (entry.subtypeCode) {
           const stSel = root.querySelector("#c-subtype");
           if (stSel && [...stSel.options].some((o) => o.value === entry.subtypeCode)) {
@@ -8364,6 +8546,7 @@
           docSearchRes.replaceChildren();
         }
         syncSelectedTypeHeader();
+        syncCurtain();
         if (activeCreateStage === "print") paintPrint();
       };
 
@@ -8382,7 +8565,6 @@
           ev.preventDefault();
           selectCreateDocType(item);
         });
-        btn.addEventListener("click", () => selectCreateDocType(item));
         return btn;
       };
 
@@ -8505,14 +8687,14 @@
           }
         });
         docSearchInp.addEventListener("click", () => {
-          if (docSearchRes?.hidden) openAndRenderTypeCatalog(true);
+          openAndRenderTypeCatalog(true);
         });
         docSearchInp.addEventListener("input", () => {
           const val = (docSearchInp.value || "").trim();
-          const cur = selectedType();
-          if (!val || (cur && val !== cur.name && !val.startsWith(cur.name + " ("))) {
+          if (!val) {
             selected = "";
             syncSelectedTypeHeader();
+            syncCurtain();
           }
           openAndRenderTypeCatalog(false);
         });
@@ -8591,13 +8773,20 @@
         const flowHost = root.querySelector("#c-route-flow");
         const actsHost = root.querySelector("#c-route-actions");
         if (!flowHost) return;
+        const canEditCreateRoute = canEditRouteForUser(profileData?.user, null);
+        const routeLead = root.querySelector("#c-rsub-chain > p.muted");
+        if (routeLead) {
+          routeLead.textContent = canEditCreateRoute
+            ? "Нажмите + на стрелке ↓, чтобы вставить этап, или добавьте стандартный отдел кнопками ниже."
+            : "Маршрут идёт по стандарту. Изменять этапы может канцелярия или руководитель на своих маршрутах.";
+        }
         const previewDoc = { type_code: selected, type_name: selectedType()?.name || "", title: root.querySelector("#c-title").value, body: root.querySelector("#c-body").value };
         const insertAfter = (afterOrder) => {
           routeDirty = true;
           customSteps = insertInlineRouteStepAfter(customSteps, afterOrder);
           paintCreateRoute();
         };
-        mountRouteFlow(flowHost, customSteps, (block, step) => {
+        mountRouteFlow(flowHost, customSteps, canEditCreateRoute ? (block, step) => {
           mountInlineStepEditor(block, step, {
             allSteps: customSteps,
             onMutate: () => { routeDirty = true; },
@@ -8607,10 +8796,12 @@
               paintCreateRoute();
             }
           });
-        }, previewDoc, { onInsertAfter: insertAfter, vertical: true });
+        } : null, previewDoc, canEditCreateRoute ? { onInsertAfter: insertAfter, vertical: true } : { vertical: true });
         if (actsHost) {
+          actsHost.replaceChildren();
+          if (!canEditCreateRoute) return;
           const lastOrd = customSteps.reduce((m, s) => Math.max(m, Number(s.order_no) || 0), 0);
-          actsHost.replaceChildren(
+          actsHost.append(
             actionBtn("+ Добавить этап", () => insertAfter(lastOrd)),
             actionBtn("Сбросить по шаблону", () => {
               routeDirty = false;
@@ -8618,6 +8809,11 @@
               paintCreateRoute();
             }, "ghost")
           );
+          appendStandardDeptButtons(actsHost, (preset) => {
+            routeDirty = true;
+            customSteps = insertStandardDeptStep(customSteps, preset);
+            paintCreateRoute();
+          });
         }
       };
 
@@ -8867,7 +9063,7 @@
           hasErr = true;
         }
         if (req.has("body") && !root.querySelector("#c-body").value.trim()) {
-          setFieldError(root.querySelector("#c-body"), "Заполните содержание документа");
+          setFieldError(root.querySelector("#c-body"), "Заполните краткое описание документа");
           hasErr = true;
         }
         if (req.has("addressee_user_id") && selected !== "приказ_прием" && !isHRRequestType(selected) && !personId) {
@@ -8903,13 +9099,13 @@
         return !hasErr;
       };
 
-      const createStages = ["main", "route", "print"];
+      const createStages = ["main", "route"];
       let activeCreateStage = "main";
       const topNextCreateBtn = root.querySelector("#c-top-next");
       const topStartCreateBtn = root.querySelector("#c-top-start");
       const switchCreateStage = (stage, skipGuard = false) => {
-        if (!createStages.includes(stage)) stage = "main";
-        if (!skipGuard && stage !== "main" && activeCreateStage === "main" && !validateCreateMainStage()) {
+        if (!["main", "route", "print"].includes(stage)) stage = "main";
+        if (!skipGuard && stage === "route" && activeCreateStage === "main" && !validateCreateMainStage()) {
           return false;
         }
         if (docSearchRes) docSearchRes.hidden = true;
@@ -8924,19 +9120,20 @@
           b.classList.toggle("active", b.dataset.cGoto === stage);
         });
         root.querySelectorAll("[data-c-prev]").forEach((b) => {
-          b.hidden = stage === "main";
+          b.hidden = stage !== "route";
         });
         root.querySelectorAll("[data-c-next]").forEach((b) => {
-          b.hidden = stage === "print";
+          b.hidden = stage !== "main";
         });
-        const showStart = stage === "route" || stage === "print";
+        const hasType = Boolean(selected && types.some((t) => t.code === selected));
+        const showStart = hasType && (stage === "route" || stage === "print");
         if (topStartCreateBtn) topStartCreateBtn.hidden = !showStart;
         root.querySelectorAll("[data-c-start]").forEach((b) => {
           b.hidden = !showStart;
         });
         if (topNextCreateBtn) {
-          topNextCreateBtn.hidden = stage === "print";
-          topNextCreateBtn.disabled = stage === "print";
+          topNextCreateBtn.hidden = !hasType || stage !== "main";
+          topNextCreateBtn.disabled = !hasType || stage !== "main";
         }
         if (stage === "print") paintPrint();
         return true;
@@ -8988,6 +9185,23 @@
         if (!validateCreateMainStage()) {
           if (activeCreateStage !== "main") switchCreateStage("main", true);
           return;
+        }
+        if (andStart && canEditRouteForUser(profileData?.user, null)) {
+          const previewDoc = {
+            addressee_user_id: personId,
+            addressee_department_code: deptCode,
+            service_name: root.querySelector("#c-service")?.value || "",
+            author_user_id: profileData?.user?.user_id || ""
+          };
+          const gaps = routeGaps(previewDoc, customSteps);
+          if (gaps > 0) {
+            if (headErr) {
+              headErr.textContent = `Не назначены участники на ${gaps} этап(ах) маршрута.`;
+              headErr.hidden = false;
+            }
+            switchCreateStage("route", true);
+            return;
+          }
         }
         const titleVal = root.querySelector("#c-title").value.trim();
         const partyVal = root.querySelector("#c-party").value.trim();
@@ -9063,14 +9277,32 @@
             period_end: !root.querySelector("#c-period-end-wrap").hidden ? (root.querySelector("#c-period-end").value || "") : "",
             target_departments: [...root.querySelectorAll("#c-target-depts input[type=checkbox]:checked")].map((cb) => cb.value)
         };
+        let created = null;
+        if (!createdDocId) {
           if (sources.length) payload.source_links = sources.map((s) => ({ from_document_id: s.id, link_type: suggestedLink(selected, s) }));
-        const created = await api("/v1/documents", "POST", payload);
+          created = await api("/v1/documents", "POST", payload);
+          createdDocId = created.id;
           recordRecentAction({
             id: "create:" + selected,
             title: "Создан: " + (selectedType()?.name || selected),
             subtitle: created.title,
             go: "/documents/" + created.id
           });
+        } else {
+          created = await api("/v1/documents/" + createdDocId, "PATCH", {
+            title: payload.title,
+            body: payload.body,
+            importance: payload.importance,
+            addressee_user_id: payload.addressee_user_id,
+            addressee_department_code: payload.addressee_department_code,
+            service_name: payload.service_name,
+            counterparty_name: payload.counterparty_name,
+            counterparty_inn: payload.counterparty_inn,
+            amount: payload.amount,
+            period_start: payload.period_start,
+            period_end: payload.period_end
+          });
+        }
           if (createAssignmentRows.some((r) => r.executor_user_id || r.reviewer_user_id || r.task_text)) {
             await api("/v1/documents/" + created.id + "/grid", "PUT", {
               columns: DOC_ASSIGNMENT_COLUMNS,
@@ -9078,7 +9310,7 @@
               apply_route: false
             });
           }
-          if ((routeDirty || customSteps?.some((s) => s.auto_assigned || s.added_by_user || s.remind_days > 0)) && customSteps && customSteps.length) {
+          if ((canEditRouteForUser(profileData?.user, null) && (routeDirty || customSteps?.some((s) => s.auto_assigned || s.added_by_user || s.remind_days > 0))) && customSteps && customSteps.length) {
             await api("/v1/documents/" + created.id + "/route/steps", "PUT", {
               steps: customSteps.map((s) => ({
                 step_id: s.step_id || "",
@@ -9086,15 +9318,22 @@
                 kind: s.kind,
                 caption: s.caption || "",
                 due_days: s.kind === "acknowledgment" ? 0 : Math.max(1, Number(s.due_days) || 2),
-                remind_on: s.kind === "acknowledgment" ? "" : (s.remind_on || ""),
+                remind_days: s.kind === "acknowledgment" ? 0 : (Number(s.remind_days) || 0),
                 assignee_role: s.assignee_user_id ? "" : (s.assignee_role || ""),
                 assignee_user_id: s.assignee_user_id || "",
                 is_blocking: s.kind === "acknowledgment" ? false : (s.is_blocking !== false),
-                added_by_user: !!s.added_by_user
+                added_by_user: !!s.added_by_user,
+                is_standard_locked: Boolean(s.is_standard_locked)
               }))
             });
           }
-        for (const file of root.querySelector("#c-files").files) await uploadFile(created.id, file);
+        for (const file of root.querySelector("#c-files").files) {
+          const fk = file.name + ":" + file.size;
+          if (!uploadedCreateFiles.has(fk)) {
+            await uploadFile(created.id, file);
+            uploadedCreateFiles.add(fk);
+          }
+        }
         if (andStart) {
             await api("/v1/documents/" + created.id + "/route", "POST", { action: "start" });
           }
@@ -9107,6 +9346,9 @@
             activeCardTab = "print";
           } else if (postDownloadAction === "pdf") {
             await printDocumentAsPDF(created.id);
+            activeCardTab = "print";
+          } else if (postDownloadAction === "card") {
+            await downloadBinary(`/v1/documents/${created.id}/card-print.docx`, "card-print.docx");
             activeCardTab = "print";
           } else if (postDownloadAction === "approval") {
             await downloadBinary("/v1/documents/" + created.id + "/approval-sheet.docx", "approval-sheet.docx");
@@ -9128,11 +9370,15 @@
         const fmt = root.querySelector("#c-print-fmt")?.value || "docx";
         submit(false, fmt);
       });
+      root.querySelector("#c-btn-dl-card")?.addEventListener("click", () => {
+        submit(false, "card");
+      });
       root.querySelector("#c-btn-dl-approval")?.addEventListener("click", () => {
         submit(false, "approval");
       });
       switchCreateStage("main", true);
       paintForm(false);
+      syncCurtain();
     }
 
     let orgLetterhead = null;
@@ -9373,6 +9619,21 @@
         party: [party, inn && ("ИНН " + inn)].filter(Boolean).join(", "),
         period: cPeriod
       }) : "";
+      const assignBox = root.querySelector("#c-print-assignments");
+      if (assignBox) {
+        const gridEl = root.querySelector("#c-grid");
+        const rows = (gridEl && typeof gridEl.getAssignmentRows === "function") ? gridEl.getAssignmentRows() : [];
+        const filledRows = rows.filter((r) => r.executor_user_id || r.task_text || r.reviewer_user_id);
+        if (filledRows.length) {
+          assignBox.hidden = false;
+          assignBox.innerHTML = `<strong>Поручения к печати (${filledRows.length}):</strong><ul style="margin:6px 0 0 18px;">` +
+            filledRows.map((r) => `<li>${esc(r.executor_name || directoryMap[r.executor_user_id] || "Исполнитель не выбран")}${r.due_date ? " · до " + esc(ruDate(r.due_date)) : ""}${r.task_text ? " — " + esc(r.task_text) : ""}</li>`).join("") +
+            `</ul>`;
+        } else {
+          assignBox.hidden = true;
+          assignBox.replaceChildren();
+        }
+      }
       sheet.classList.toggle("is-form", Boolean(filled));
       sheet.classList.toggle("is-application", form.layout === "application");
       const caption = document.querySelector(".print-caption");
@@ -10182,7 +10443,7 @@
               Автор: ${esc(directoryMap[full.author_user_id] || full.author_user_id)}
               ${full.counterparty_name ? `<br>Контрагент: ${esc(full.counterparty_name)}` : ""}
             </div>
-            <div class="banner" style="margin:0; font-size:13px; max-height:180px; overflow:auto;">${esc(full.body || "Содержание не заполнено.")}</div>
+            <div class="banner" style="margin:0; font-size:13px; max-height:180px; overflow:auto;">${esc(full.body || "Краткое описание не заполнено.")}</div>
             <div><strong style="font-size:12px;">Файлы:</strong>${filesHtml}</div>
           `;
         } catch (err) {

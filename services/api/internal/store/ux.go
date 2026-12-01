@@ -209,6 +209,44 @@ func loadDocumentExtras(ctx context.Context, q querier, doc *Document, viewer, v
 	return nil
 }
 
+func serviceDepartmentHead(colleagues []Colleague, serviceName, authorID string) string {
+	s := strings.ToLower(strings.TrimSpace(serviceName))
+	if s == "" {
+		return ""
+	}
+	var needles []string
+	switch {
+	case strings.Contains(s, "ит-поддерж") || strings.Contains(s, "ит "):
+		needles = []string{"информационных технологий", "технической поддержки", "программного"}
+	case strings.Contains(s, "ахо") || strings.Contains(s, "эксплуатац"):
+		needles = []string{"административно-хозяйствен", "эксплуатацион"}
+	case strings.Contains(s, "персонал"):
+		needles = []string{"управления персоналом", "кадр"}
+	case strings.Contains(s, "закуп"):
+		needles = []string{"закуп", "материально-техническ"}
+	case strings.Contains(s, "канцеляр"):
+		needles = []string{"канцеляр", "управление делами"}
+	default:
+		needles = []string{s}
+	}
+	for _, needle := range needles {
+		for _, c := range colleagues {
+			if c.DepartmentCode == "" {
+				continue
+			}
+			if strings.Contains(strings.ToLower(c.DepartmentName), needle) {
+				if head := DepartmentHead(colleagues, c.DepartmentCode); head != "" {
+					return head
+				}
+				if c.UserID != authorID {
+					return c.UserID
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func resolveStepAssignee(step stepRow, doc Document, colleagues []Colleague) (string, error) {
 	assignee := step.AssigneeUser
 	if assignee != "" {
@@ -260,15 +298,35 @@ func resolveStepAssignee(step stepRow, doc Document, colleagues []Colleague) (st
 	if doc.BusinessDomain == HRContourDomain && step.Kind == "signing" && doc.OrgSnapshot != nil && strings.TrimSpace(doc.OrgSnapshot.DirectorUserID) != "" {
 		return strings.TrimSpace(doc.OrgSnapshot.DirectorUserID), nil
 	}
-	if (step.Kind == "execution" || step.Kind == "resolution") && doc.AddresseeUserID != "" {
-		return doc.AddresseeUserID, nil
+	if step.Kind == "execution" || step.Kind == "resolution" {
+		if strings.TrimSpace(doc.AddresseeUserID) != "" {
+			return strings.TrimSpace(doc.AddresseeUserID), nil
+		}
+		if strings.TrimSpace(doc.AddresseeDepartment) != "" {
+			if head := DepartmentHead(colleagues, doc.AddresseeDepartment); head != "" {
+				return head, nil
+			}
+		}
+		if strings.TrimSpace(doc.ServiceName) != "" {
+			if head := serviceDepartmentHead(colleagues, doc.ServiceName, doc.AuthorUserID); head != "" {
+				return head, nil
+			}
+		}
 	}
 	if step.AssigneeRole == "author" {
 		return doc.AuthorUserID, nil
 	}
-	if step.AssigneeRole == "manager" {
-		if mgr := findAuthorManager(colleagues, doc.AuthorUserID); mgr != "" {
+	if step.AssigneeRole == "manager" || step.AssigneeRole == "approver" {
+		if mgr := findAuthorManager(colleagues, doc.AuthorUserID); mgr != "" && mgr != doc.AuthorUserID {
 			return mgr, nil
+		}
+		for _, c := range colleagues {
+			if c.UserID == doc.AuthorUserID && strings.TrimSpace(c.DepartmentCode) != "" {
+				if head := DepartmentHead(colleagues, c.DepartmentCode); head != "" && head != doc.AuthorUserID {
+					return head, nil
+				}
+				break
+			}
 		}
 	}
 	return "", fmt.Errorf("%w: укажите участника для шага %s", ErrConflict, step.Kind)
@@ -1103,7 +1161,7 @@ func personInManagerScope(colleagues []Colleague, actor Actor, userID string) bo
 }
 
 func canHandOffStep(colleagues []Colleague, actor Actor, currentAssignee string) bool {
-	if actor.has("admin") {
+	if actor.has("admin") || actor.has("clerk") {
 		return true
 	}
 	if !actor.has("manager") || currentAssignee == "" {
@@ -1116,7 +1174,7 @@ func canHandOffStep(colleagues []Colleague, actor Actor, currentAssignee string)
 }
 
 func inHandOffScope(colleagues []Colleague, actor Actor, userID string) bool {
-	if actor.has("admin") {
+	if actor.has("admin") || actor.has("clerk") {
 		return sameOrgColleague(colleagues, actor.OrganizationCode, userID)
 	}
 	return personInManagerScope(colleagues, actor, userID)

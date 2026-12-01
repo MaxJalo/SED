@@ -59,4 +59,23 @@ func TestOpenByRoleKeepsGeneralContourCardsClosed(t *testing.T) {
 	if openByRole(worker, sales) {
 		t.Fatal("чужой контур продаж не открывается вместе с общим")
 	}
+	if worker.CanCreateType("поручение") {
+		t.Fatal("обычный исполнитель не должен ставить поручения")
+	}
+	dontsova := Actor{UserID: "dontsova", OrganizationCode: "ORG", DepartmentCode: "НПО00-006", Roles: []string{"author", "executor", "manager", "signer"}}
+	if !dontsova.CanCreateType("поручение") {
+		t.Fatal("руководитель может создавать поручения")
+	}
+	colleagues := []Colleague{
+		{UserID: "dontsova", OrganizationCode: "ORG", DepartmentCode: "НПО00-006", Roles: []string{"manager", "signer"}},
+		{UserID: "akinina", OrganizationCode: "ORG", DepartmentCode: "НПО00-035", DepartmentParentCode: "НПО00-006", ManagerID: "dontsova", Roles: []string{"author", "executor"}},
+		{UserID: "rostovtseva", OrganizationCode: "ORG", DepartmentCode: "НП00-0007", DepartmentParentCode: "НПО00-006", ManagerID: "dontsova", Roles: []string{"manager"}},
+		{UserID: "dev1c", OrganizationCode: "ORG", DepartmentCode: "НП00-0007", DepartmentParentCode: "НПО00-006", ManagerID: "rostovtseva", Roles: []string{"executor"}},
+	}
+	if !personInManagerScope(colleagues, dontsova, "dev1c") || !departmentIsUnder(colleagues, "НП00-0007", "НПО00-006") {
+		t.Fatal("Донцова должна видеть отдел сопровождения 1С под собой")
+	}
+	if personInManagerScope(colleagues, worker, "dev1c") {
+		t.Fatal("исполнитель не имеет подчинённых для поручений")
+	}
 }

@@ -106,7 +106,49 @@ func LoadDirectory(ctx context.Context, cfg Config) ([]store.User, error) {
 	if err := getAll(ctx, client, cfg, path, "$select=Сотрудник_Key,Организация_Key,Подразделение_Key,Должность_Key,ВидСобытия,ДействуетДо,КоличествоСтавок,ЭтоГоловнойСотрудник", &assignments); err != nil {
 		return nil, err
 	}
-	return buildDirectory(selected, depts, positions, employees, assignments, asOf), nil
+	return applyTestHierarchy(buildDirectory(selected, depts, positions, employees, assignments, asOf)), nil
+}
+
+func applyTestHierarchy(users []store.User) []store.User {
+	var dontsovaID, dontsovaDept, onecHeadID string
+	for _, u := range users {
+		if u.UserID == "91cad5e6-4c76-11ee-93e5-6cb31113810e" || strings.HasPrefix(u.FullName, "Донцова Анна") {
+			dontsovaID = u.UserID
+			dontsovaDept = u.DepartmentCode
+		}
+		if u.DepartmentCode == "НП00-0007" && headRankOf(u.Position) > 0 {
+			onecHeadID = u.UserID
+		}
+	}
+	if dontsovaID == "" {
+		return users
+	}
+	byID := make(map[string]int, len(users))
+	for i := range users {
+		byID[users[i].UserID] = i
+	}
+	for i := range users {
+		if users[i].UserID == "5c9b35fd-086f-11f0-9637-6cb31113810e" || strings.HasPrefix(users[i].FullName, "Акинина Татьяна") {
+			users[i].ManagerID = dontsovaID
+			if dontsovaDept != "" {
+				users[i].DepartmentParentCode = dontsovaDept
+			}
+		}
+		if users[i].DepartmentCode == "НП00-0007" {
+			if dontsovaDept != "" {
+				users[i].DepartmentParentCode = dontsovaDept
+			}
+			if users[i].UserID == onecHeadID {
+				users[i].ManagerID = dontsovaID
+			} else if onecHeadID != "" {
+				users[i].ManagerID = onecHeadID
+			}
+		}
+	}
+	for i := range users {
+		users[i].TopManagerID = topManager(users[i].UserID, users, byID)
+	}
+	return users
 }
 
 func getAll(ctx context.Context, client *http.Client, cfg Config, entity, query string, dest any) error {
@@ -342,6 +384,9 @@ func currentAssignment(row assignment, asOf string) bool {
 
 func headRankOf(position string) int {
 	name := normalize(position)
+	if strings.Contains(name, "помощник") {
+		return 0
+	}
 	switch {
 	case strings.Contains(name, "генеральн"):
 		return 4

@@ -67,9 +67,11 @@ func (a Actor) CanCreateType(typeCode string) bool {
 		return false
 	}
 	switch typeCode {
-	case "служебная_записка", "заявка", "исходящий", "договор", "поручение",
+	case "служебная_записка", "заявка", "исходящий", "договор",
 		"допсоглашение", "лна", "тз", "ткп", "счет", "акт":
 		return true
+	case "поручение":
+		return a.has("manager") || a.has("clerk") || a.has("admin")
 	case "входящий", "приказ", "распоряжение", "протокол":
 		return a.canWrite() || a.has("clerk") || a.has("manager") || hasLead
 	default:
@@ -90,7 +92,7 @@ func (a Actor) CanCreateInDomain(typeCode, domain string) bool {
 	if domain == HRContourDomain {
 		return a.has("admin") || a.hasContourForType(HRContourDomain, ContourLevelLead, typeCode)
 	}
-	if a.canWrite() || a.has("clerk") || a.has("manager") || a.has("admin") {
+	if domain == "общий" || a.canWrite() || a.has("clerk") || a.has("manager") || a.has("admin") {
 		return true
 	}
 	return a.hasContour(domain, ContourLevelLead)
@@ -311,6 +313,17 @@ func (s *Store) CreateDocument(ctx context.Context, actor Actor, idemKey, bodyHa
 		}
 		if strings.TrimSpace(in.AddresseeDepartment) == "" && in.AddresseeUserID == actor.UserID {
 			in.AddresseeDepartment = actor.DepartmentCode
+		}
+	}
+	if in.TypeCode == "поручение" && !actor.has("admin") && !actor.has("clerk") {
+		if targetUser := strings.TrimSpace(in.AddresseeUserID); targetUser != "" {
+			if !personInManagerScope(colleagues, actor, targetUser) {
+				return nil, 0, fmt.Errorf("%w: поручение можно ставить только подчинённым сотрудникам", ErrForbidden)
+			}
+		} else if targetDept := strings.TrimSpace(in.AddresseeDepartment); targetDept != "" {
+			if !departmentIsUnder(colleagues, targetDept, actor.DepartmentCode) {
+				return nil, 0, fmt.Errorf("%w: поручение можно ставить только своему или подчинённому подразделению", ErrForbidden)
+			}
 		}
 	}
 	if err := validateRequiredFields(in); err != nil {
@@ -1901,7 +1914,7 @@ func loadRoutePath(ctx context.Context, q querier, doc Document) ([]RouteStepVie
 
 	rows, err := q.Query(ctx, `
 		SELECT s.id::text, COALESCE(t.id::text, ''), s.order_no, s.parallel_group, s.kind, COALESCE(s.caption, ''), s.is_blocking, s.is_mandatory, s.is_order_locked,
-		       COALESCE(s.added_by_user, false),
+		       COALESCE(s.is_standard_locked, false), COALESCE(s.added_by_user, false),
 		       COALESCE(s.due_days, 3), COALESCE(s.remind_days, 0), s.remind_on, s.condition_rule,
 		       COALESCE(s.assignee_role, ''), COALESCE(t.assignee_user_id, COALESCE(s.assignee_user_id, '')),
 		       COALESCE(t.deputy_for_user_id, ''), COALESCE(t.delegated_from_user_id, ''),
@@ -1923,7 +1936,7 @@ func loadRoutePath(ctx context.Context, q querier, doc Document) ([]RouteStepVie
 		var remindOn *time.Time
 		if err := rows.Scan(
 			&v.StepID, &v.TaskID, &v.OrderNo, &v.ParallelGroup, &v.Kind, &v.Caption, &v.IsBlocking, &v.IsMandatory, &v.IsOrderLocked,
-			&v.AddedByUser,
+			&v.IsStandardLocked, &v.AddedByUser,
 			&v.DueDays, &v.RemindDays, &remindOn, &v.ConditionRule,
 			&v.AssigneeRole, &v.AssigneeUserID,
 			&v.DeputyForUserID, &v.DelegatedFromUserID, &v.RemarkAddressed, &v.AcceptedAt,

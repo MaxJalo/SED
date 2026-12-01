@@ -224,6 +224,127 @@ func validateDocumentStart(ctx context.Context, tx pgx.Tx, doc Document, colleag
 	return nil
 }
 
+func findClerkAssignee(colleagues []Colleague, orgCode, authorID string) string {
+	fallback := ""
+	for _, person := range colleagues {
+		if orgCode != "" && person.OrganizationCode != orgCode {
+			continue
+		}
+		if hasRole(person, "clerk") {
+			if person.UserID != authorID {
+				return person.UserID
+			}
+			fallback = person.UserID
+		}
+	}
+	if fallback != "" {
+		return fallback
+	}
+	for _, person := range colleagues {
+		if orgCode != "" && person.OrganizationCode != orgCode {
+			continue
+		}
+		dept := strings.ToLower(person.DepartmentName)
+		if strings.Contains(dept, "канцеляр") || strings.Contains(dept, "управление делами") {
+			if person.UserID != authorID {
+				return person.UserID
+			}
+			fallback = person.UserID
+		}
+	}
+	return fallback
+}
+
+func stepKindDisplayName(kind string) string {
+	switch kind {
+	case "signing":
+		return "Подписание"
+	case "execution":
+		return "Исполнение"
+	case "approval":
+		return "Согласование"
+	case "resolution":
+		return "Резолюция"
+	case "review":
+		return "Рассмотрение"
+	case "registration":
+		return "Регистрация"
+	case "acknowledgment":
+		return "Ознакомление"
+	default:
+		return kind
+	}
+}
+
+func ensureUnassignedClerkSteps(ctx context.Context, tx pgx.Tx, actor Actor, doc Document, colleagues []Colleague, instanceID string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT id::text, kind, COALESCE(caption, ''), is_blocking, is_mandatory, sla_enabled, COALESCE(due_days, 3), COALESCE(remind_days, 0), condition_rule,
+		       COALESCE(assignee_role, ''), COALESCE(assignee_user_id, '')
+		FROM route_steps
+		WHERE route_id = $1::uuid
+		ORDER BY order_no, kind
+	`, instanceID)
+	if err != nil {
+		return err
+	}
+	var steps []stepRow
+	for rows.Next() {
+		var step stepRow
+		var capText string
+		if err := rows.Scan(&step.ID, &step.Kind, &capText, &step.Blocking, &step.Mandatory, &step.SLA, &step.DueDays, &step.RemindDays, &step.Condition, &step.AssigneeRole, &step.AssigneeUser); err != nil {
+			rows.Close()
+			return err
+		}
+		if conditionMet(step.Condition, doc) {
+			step.Condition = capText
+			steps = append(steps, step)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	var missing []string
+	for _, step := range steps {
+		if step.AssigneeRole == "department_ack" {
+			continue
+		}
+		if _, err := resolveStepAssignee(step, doc, colleagues); err != nil {
+			label := strings.TrimSpace(step.Condition)
+			if label == "" {
+				label = stepKindDisplayName(step.Kind)
+			}
+			missing = append(missing, label)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	clerkID := findClerkAssignee(colleagues, doc.OrganizationCode, doc.AuthorUserID)
+	if clerkID == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE route_steps SET order_no = order_no + 1 WHERE route_id = $1::uuid`, instanceID); err != nil {
+		return err
+	}
+	caption := "Назначение ответственных канцелярией: " + strings.Join(missing, ", ")
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO route_steps (
+			id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
+			per_file_approval, is_mandatory, is_order_locked, is_standard_locked, kind, caption,
+			is_blocking, sla_enabled, due_days, condition_rule, assignee_role, assignee_user_id, added_by_user
+		) VALUES (
+			gen_random_uuid(), $1::uuid, 1, NULL, 'all', true, false,
+			false, true, true, true, 'resolution', $2,
+			true, true, 1, '', 'clerk', $3, false
+		)
+	`, instanceID, caption, clerkID); err != nil {
+		return err
+	}
+	return writeAudit(ctx, tx, doc.ID, actor.UserID, "маршрут", "", clerkID, "поручение канцелярии указать ответственных за: "+strings.Join(missing, ", "))
+}
+
 func startRoute(ctx context.Context, tx pgx.Tx, actor Actor, doc Document, colleagues []Colleague) ([]Effect, error) {
 	if doc.AuthorUserID != actor.UserID {
 		return nil, ErrForbidden
@@ -278,6 +399,9 @@ func startRoute(ctx context.Context, tx pgx.Tx, actor Actor, doc Document, colle
 		}
 	}
 	if err := validateDocumentStart(ctx, tx, doc, colleagues, instanceID); err != nil {
+		return nil, err
+	}
+	if err := ensureUnassignedClerkSteps(ctx, tx, actor, doc, colleagues, instanceID); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -687,8 +811,12 @@ func closingFollowUpFor(typeCode, finishedKind, finishedCaption string) closingF
 func finishOrOpenClosing(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Colleague, routeID string, orderNo int) ([]Effect, error) {
 	var openTasks int
 	if err := tx.QueryRow(ctx, `
-		SELECT COUNT(*) FROM step_tasks
-		WHERE document_id = $1::uuid AND state IN ('назначена', 'ожидает_подтверждения')
+		SELECT COUNT(*)
+		FROM step_tasks t
+		JOIN route_steps s ON s.id = t.step_id
+		WHERE t.document_id = $1::uuid
+		  AND t.state IN ('назначена', 'ожидает_подтверждения')
+		  AND s.is_blocking = true
 	`, doc.ID).Scan(&openTasks); err != nil {
 		return nil, err
 	}
@@ -702,6 +830,15 @@ func finishOrOpenClosing(ctx context.Context, tx pgx.Tx, doc Document, colleague
 	follow := closingFollowUpFor(doc.TypeCode, kind, caption)
 	if follow.done {
 		return markRouteFinished(ctx, tx, doc, routeID)
+	}
+	var effects []Effect
+	if follow.kind == "acknowledgment" {
+		fin, err := markRouteFinished(ctx, tx, doc, routeID)
+		if err != nil {
+			return nil, err
+		}
+		effects = append(effects, fin...)
+		doc.Status = "Исполнен"
 	}
 	assignee := doc.AuthorUserID
 	if follow.audience == "executor" {
@@ -719,7 +856,12 @@ func finishOrOpenClosing(ctx context.Context, tx pgx.Tx, doc Document, colleague
 	if doc.RouteInstanceID == nil || *doc.RouteInstanceID == "" {
 		doc.RouteInstanceID = &routeID
 	}
-	return openOrder(ctx, tx, doc, colleagues, orderNo+1)
+	opened, err := openOrder(ctx, tx, doc, colleagues, orderNo+1)
+	if err != nil {
+		return nil, err
+	}
+	effects = append(effects, opened...)
+	return effects, nil
 }
 
 func finishedStepSignature(ctx context.Context, tx pgx.Tx, routeID string, orderNo int) (string, string, error) {
@@ -769,6 +911,7 @@ func lastExecutor(ctx context.Context, tx pgx.Tx, routeID string) (string, error
 }
 
 func insertClosingStep(ctx context.Context, tx pgx.Tx, routeID string, orderNo int, follow closingFollowUp, assignee string) error {
+	blocking := follow.kind != "acknowledgment"
 	_, err := tx.Exec(ctx, `
 		INSERT INTO route_steps (
 			id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
@@ -776,10 +919,10 @@ func insertClosingStep(ctx context.Context, tx pgx.Tx, routeID string, orderNo i
 			due_days, condition_rule, assignee_role, assignee_user_id, added_by_user
 		) VALUES (
 			gen_random_uuid(), $1::uuid, $2, NULL, 'all', true, false,
-			false, false, false, $3, $4, true, $5,
-			$6, '', '', NULLIF($7, ''), false
+			false, false, false, $3, $4, $5, $6,
+			$7, '', '', NULLIF($8, ''), false
 		)
-	`, routeID, orderNo, follow.kind, follow.caption, follow.sla, follow.dueDays, assignee)
+	`, routeID, orderNo, follow.kind, follow.caption, blocking, follow.sla, follow.dueDays, assignee)
 	return err
 }
 
@@ -1036,21 +1179,23 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 		}
 	}
 	status := doc.Status
-	switch {
-	case containsKind(steps, "signing"):
-		status = "На подписи"
-	case containsKind(steps, "execution"):
-		status = "На исполнении"
-	case containsKind(steps, "approval") || containsKind(steps, "resolution") || containsKind(steps, "review"):
-		status = "На рассмотрении / согласовании"
-	}
-	if status != doc.Status {
-		if _, err := tx.Exec(ctx, `UPDATE documents SET status = $2, updated_at = now() WHERE id = $1::uuid`, doc.ID, status); err != nil {
-			return nil, err
+	if doc.Status != "Исполнен" {
+		switch {
+		case containsKind(steps, "signing"):
+			status = "На подписи"
+		case containsKind(steps, "execution"):
+			status = "На исполнении"
+		case containsKind(steps, "approval") || containsKind(steps, "resolution") || containsKind(steps, "review"):
+			status = "На рассмотрении / согласовании"
 		}
-		doc.Status = status
+		if status != doc.Status {
+			if _, err := tx.Exec(ctx, `UPDATE documents SET status = $2, updated_at = now() WHERE id = $1::uuid`, doc.ID, status); err != nil {
+				return nil, err
+			}
+			doc.Status = status
+		}
 	}
-	if !blocking {
+	if !blocking && doc.Status != "Исполнен" {
 		more, err := advance(ctx, tx, doc, colleagues, *doc.RouteInstanceID, orderNo)
 		if err != nil {
 			return nil, err
