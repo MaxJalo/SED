@@ -786,6 +786,20 @@
     .perm-chip:hover { border-color: var(--line-hover); color: var(--ink); }
     .perm-chip input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
     .perm-chip.is-on { border-color: rgba(51, 57, 241, 0.28); background: rgba(51, 57, 241, 0.08); color: var(--accent); }
+    .perm-chip:has(input:disabled) { cursor: default; }
+    .rights-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .rights-filters select, .rights-filters input { width: 280px; max-width: 100%; }
+    .rights-matrix-wrap { overflow-x: auto; }
+    .rights-matrix { width: max-content; min-width: 100%; }
+    .rights-matrix th, .rights-matrix td { padding: 8px; vertical-align: middle; }
+    .rights-matrix thead th { position: sticky; top: 0; background: #fff; z-index: 2; white-space: nowrap; }
+    .rights-matrix th:first-child, .rights-matrix td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+    .rights-matrix thead th:first-child { z-index: 3; }
+    .rights-matrix select { width: 132px; height: 32px; margin: 0; }
+    .rights-name { margin: 0; padding: 0; height: auto; border: none; background: transparent; color: var(--accent); font-weight: 650; text-align: left; cursor: pointer; }
+    .rights-name:hover { background: transparent; border: none; text-decoration: underline; }
+    .rights-floor { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-70); white-space: normal; }
+    .rights-card h4 { margin: 12px 0 8px; font-size: 13px; font-weight: 650; }
     .route-desk { position: relative; display: flex; gap: 20px; align-items: flex-start; overflow: visible; }
     .route-canvas { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .route-stage { position: relative; display: flex; flex-direction: column; gap: 10px; background: #f3f4f7; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 14px; }
@@ -919,6 +933,7 @@
       <button class="nav-btn" data-path="/profile"><span><span class="nf">&#xf0c0;</span>Заместительства и профиль</span></button>
       <button class="nav-btn" data-path="/route-templates" id="nav-routes" hidden><span><span class="nf">&#xf0e8;</span>Маршруты</span></button>
       <button class="nav-btn" data-path="/admin" id="nav-admin" hidden><span><span class="nf">&#xf084;</span>Права</span></button>
+      <button class="nav-btn" data-path="/requisites" id="nav-requisites" hidden><span><span class="nf">&#xf1ad;</span>Реквизиты</span></button>
     </aside>
 
     <div class="workspace">
@@ -2395,6 +2410,7 @@
       if (path === "/create") return renderCreatePage();
       if (path === "/profile") return renderProfilePage();
       if (path === "/admin") return renderAdminPage();
+      if (path === "/requisites") return renderRequisitesPage();
       if (path === "/route-templates") return renderRouteTemplatesPage();
       if (path.startsWith("/documents/")) return renderDocumentPage(path.split("/")[2]);
       return renderHome();
@@ -7136,6 +7152,8 @@
       if (createNav) createNav.hidden = !(profileData?.document_types || []).some((t) => userCanCreateType(t));
       if (routes) routes.hidden = !(roles.includes("clerk") || roles.includes("manager") || roles.includes("admin"));
       if (admin) admin.hidden = !canManageAnyContour();
+      const requisites = document.querySelector("#nav-requisites");
+      if (requisites) requisites.hidden = !roles.includes("admin");
       const hierarchy = document.querySelector("#nav-hierarchy");
       if (hierarchy) hierarchy.hidden = !(roles.includes("admin") || roles.includes("manager") || hasContour("кадры", "view"));
       rebuildThinNavOptions();
@@ -7182,6 +7200,358 @@
     let routeStageOpen = 0;
 
     let contourFocusUserId = "";
+    let rightsDept = "";
+    let rightsQuery = "";
+
+    function indexRoleGrants(items) {
+      const byUser = new Map();
+      for (const grant of items || []) {
+        if (!byUser.has(grant.user_id)) {
+          byUser.set(grant.user_id, { user_id: grant.user_id, perms: new Set(), grants: {} });
+        }
+        const entry = byUser.get(grant.user_id);
+        entry.perms.add(grant.role);
+        entry.grants[grant.role] = grant.id;
+      }
+      return byUser;
+    }
+
+    function rightsLevelLabel(code) {
+      if (code === "view") return "Просмотр";
+      if (code === "cards") return "Карточки";
+      if (code === "lead") return "Ведение";
+      if (code === "manage") return "Управление";
+      return "Нет";
+    }
+
+    async function renderRightsMatrix(root) {
+      const [roleData, contourData] = await Promise.all([
+        api("/v1/role-grants"),
+        api("/v1/contour-grants")
+      ]);
+      let byUser = indexRoleGrants(roleData.items);
+      let contourItems = contourData.items || [];
+      const departments = [...new Set(directoryList.map((person) => person.department_name).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "ru"));
+      root.innerHTML = `
+        <h1 class="page-title">Права</h1>
+        <div class="panel">
+          <div class="rights-filters">
+            <select id="rights-dept" aria-label="Отдел">
+              <option value="">Отдел</option>
+              ${departments.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}
+            </select>
+            <input id="rights-q" placeholder="Фамилия, должность или отдел" aria-label="Поиск сотрудника">
+          </div>
+          <div id="rights-grid"></div>
+        </div>`;
+      const dept = root.querySelector("#rights-dept");
+      const query = root.querySelector("#rights-q");
+      dept.value = departments.includes(rightsDept) ? rightsDept : "";
+      rightsDept = dept.value;
+      query.value = rightsQuery;
+      const people = () => {
+        const needle = rightsQuery.trim().toLowerCase();
+        if (!rightsDept && !needle) return [];
+        return directoryList.filter((person) => {
+          if (rightsDept && person.department_name !== rightsDept) return false;
+          if (!needle) return true;
+          return [person.full_name, person.position, person.department_name].join(" ").toLowerCase().includes(needle);
+        }).sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "ru"));
+      };
+      const paint = () => {
+        const host = root.querySelector("#rights-grid");
+        const rows = people();
+        host.replaceChildren();
+        if (!rightsDept && !rightsQuery.trim()) {
+          const empty = document.createElement("p");
+          empty.className = "muted rights-empty";
+          empty.textContent = "Выберите отдел или найдите сотрудника.";
+          host.append(empty);
+          return;
+        }
+        if (!rows.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted rights-empty";
+          empty.textContent = "Никого не найдено.";
+          host.append(empty);
+          return;
+        }
+        const wrap = document.createElement("div");
+        wrap.className = "rights-matrix-wrap";
+        const table = document.createElement("table");
+        table.className = "rights-matrix";
+        const head = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        const nameHead = document.createElement("th");
+        nameHead.textContent = "Сотрудник";
+        headRow.append(nameHead);
+        contourDefs.forEach((contour) => {
+          const th = document.createElement("th");
+          th.append(document.createTextNode(contour.label));
+          if (contour.code === "проекты") {
+            const floor = document.createElement("span");
+            floor.className = "rights-floor";
+            floor.textContent = "Карточки всем";
+            th.append(document.createElement("br"), floor);
+          }
+          headRow.append(th);
+        });
+        head.append(headRow);
+        const body = document.createElement("tbody");
+        rows.forEach((person) => {
+          const tr = document.createElement("tr");
+          const tdName = document.createElement("td");
+          const name = document.createElement("button");
+          name.type = "button";
+          name.className = "rights-name";
+          name.textContent = person.full_name || person.user_id;
+          name.addEventListener("click", () => openRightsCard(person));
+          tdName.append(name);
+          tr.append(tdName);
+          contourDefs.forEach((contour) => {
+            const td = document.createElement("td");
+            const grant = contourItems.find((item) => item.user_id === person.user_id && item.business_domain === contour.code);
+            const floor = contour.code === "проекты";
+            const sel = document.createElement("select");
+            sel.setAttribute("aria-label", (person.full_name || "Сотрудник") + ", " + contour.label);
+            if (!floor) sel.append(new Option("Нет", ""));
+            contourLevelDefs.forEach((level) => {
+              if (floor && level.code === "view") return;
+              const opt = new Option(rightsLevelLabel(level.code), level.code);
+              opt.title = level.hint;
+              sel.append(opt);
+            });
+            const granted = grant?.access_level || "";
+            sel.value = floor ? (granted === "lead" || granted === "manage" ? granted : "cards") : granted;
+            if (grant) {
+              const who = directoryMap[grant.granted_by] || grant.granted_by || "";
+              sel.title = [who, grant.updated_at || grant.created_at].filter(Boolean).join(" · ");
+            } else if (floor) {
+              sel.title = "Карточки открыты всем сотрудникам";
+            }
+            sel.addEventListener("change", async () => {
+              const next = sel.value;
+              const previous = floor ? (granted === "lead" || granted === "manage" ? granted : "cards") : granted;
+              try {
+                if (!next || (floor && next === "cards")) {
+                  if (grant) await api("/v1/contour-grants/" + grant.id, "DELETE");
+                } else {
+                  await api("/v1/contour-grants", "PUT", { user_id: person.user_id, business_domain: contour.code, access_level: next });
+                }
+                showError("");
+                const fresh = await api("/v1/contour-grants");
+                contourItems = fresh.items || [];
+                paint();
+              } catch (err) {
+                sel.value = previous;
+                showError(err.message);
+              }
+            });
+            td.append(sel);
+            tr.append(td);
+          });
+          body.append(tr);
+        });
+        table.append(head, body);
+        wrap.append(table);
+        host.append(wrap);
+      };
+      dept.addEventListener("change", () => {
+        rightsDept = dept.value;
+        paint();
+      });
+      query.addEventListener("input", () => {
+        rightsQuery = query.value;
+        paint();
+      });
+      function openRightsCard(person) {
+        if (!pdModal) return;
+        const box = pdModal.querySelector(".poka-dialog__box");
+        box.classList.remove("is-wide");
+        pdModal.querySelector("#pd-title").textContent = person.full_name || person.user_id;
+        const body = pdModal.querySelector("#pd-body");
+        body.replaceChildren();
+        const card = document.createElement("div");
+        card.className = "rights-card";
+        const meta = document.createElement("p");
+        meta.className = "muted";
+        meta.style.margin = "0";
+        meta.textContent = [person.position, person.department_name].filter(Boolean).join(" · ");
+        card.append(meta);
+        const held = byUser.get(person.user_id);
+        const fromJob = new Set(person.roles || []);
+        const addGroup = (title, codes, labelOf) => {
+          const heading = document.createElement("h4");
+          heading.textContent = title;
+          const checks = document.createElement("div");
+          checks.className = "perm-checks";
+          codes.forEach((code) => {
+            const label = document.createElement("label");
+            label.className = "perm-chip";
+            const boxInput = document.createElement("input");
+            boxInput.type = "checkbox";
+            boxInput.value = code;
+            const locked = fromJob.has(code);
+            const on = locked || Boolean(held && held.perms.has(code));
+            boxInput.checked = on;
+            boxInput.disabled = locked;
+            label.classList.toggle("is-on", on);
+            label.title = locked ? "Эту роль даёт должность" : labelOf(code);
+            if (!locked) {
+              boxInput.addEventListener("change", () => label.classList.toggle("is-on", boxInput.checked));
+            }
+            label.append(boxInput, document.createTextNode(labelOf(code)));
+            checks.append(label);
+          });
+          card.append(heading, checks);
+          return checks;
+        };
+        const permChecks = addGroup("Доступ к документам", permissionDefs.map((item) => item.code), (code) => permissionDefs.find((item) => item.code === code)?.label || code);
+        const roleCodes = routeRoleCodes.concat(["admin"]);
+        const roleChecks = addGroup("Роли", roleCodes, (code) => roleLabels[code] || code);
+        body.append(card);
+        const foot = pdModal.querySelector("#pd-foot");
+        const closeEls = pdModal.querySelectorAll("[data-pd-close]");
+        const onKey = (ev) => { if (ev.key === "Escape") closeCard(); };
+        function closeCard() {
+          pdModal.hidden = true;
+          document.body.classList.remove("wvc-modal-open");
+          document.removeEventListener("keydown", onKey);
+          closeEls.forEach((el) => el.removeEventListener("click", closeCard));
+        }
+        const clearDraft = () => {
+          card.querySelectorAll("input[type=checkbox]").forEach((box) => {
+            if (box.disabled) return;
+            box.checked = false;
+            box.closest(".perm-chip").classList.toggle("is-on", false);
+          });
+        };
+        const saveCard = async () => {
+          const wantPerms = [...permChecks.querySelectorAll("input:checked")].filter((box) => !box.disabled).map((box) => box.value);
+          await api("/v1/role-grants", "PUT", { user_id: person.user_id, permissions: wantPerms });
+          const have = byUser.get(person.user_id)?.grants || {};
+          for (const code of roleCodes) {
+            if (fromJob.has(code)) continue;
+            const want = [...roleChecks.querySelectorAll("input:checked")].some((box) => box.value === code);
+            if (want && !have[code]) await api("/v1/role-grants", "POST", { user_id: person.user_id, role: code });
+            if (!want && have[code]) await api("/v1/role-grants/" + have[code], "DELETE");
+          }
+          showError("");
+          if (person.user_id === profileData.user.user_id) {
+            profileData = await api("/v1/profile");
+            initCreateFormOptions();
+            applyRoleNav();
+          }
+          const fresh = await api("/v1/role-grants");
+          byUser = indexRoleGrants(fresh.items);
+          closeCard();
+          paint();
+        };
+        foot.replaceChildren(
+          actionBtn("Закрыть", closeCard),
+          actionBtn("Снять выданные", clearDraft, "danger"),
+          actionBtn("Сохранить", saveCard, "primary")
+        );
+        closeEls.forEach((el) => el.addEventListener("click", closeCard));
+        document.addEventListener("keydown", onKey);
+        pdModal.hidden = false;
+        document.body.classList.add("wvc-modal-open");
+      }
+      paint();
+    }
+
+    async function renderRequisitesPage() {
+      const root = document.querySelector("#view-root");
+      const roles = profileData?.user?.roles || [];
+      if (!roles.includes("admin")) {
+        root.innerHTML = `<div class="panel"><h2>Реквизиты</h2><p>Реквизиты предприятия ведёт администратор.</p></div>`;
+        return;
+      }
+      const orgProfile = await api("/v1/organization-profile").catch(() => ({}));
+      root.innerHTML = `
+        <h1 class="page-title">Реквизиты</h1>
+        <div class="panel">
+          <p class="muted" style="margin-top:0;">Используются в кадровых документах (снимок на дату создания) и для автоматической подстановки подписанта.</p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px;">
+            <label>Полное наименование <input id="org-full-name" value="${esc(orgProfile.full_name || "")}"></label>
+            <label>Краткое наименование <input id="org-short-name" value="${esc(orgProfile.short_name || "")}"></label>
+            <label>ИНН <input id="org-inn" placeholder="10 или 12 цифр" value="${esc(orgProfile.inn || "")}"></label>
+            <label>КПП <input id="org-kpp" placeholder="9 цифр" value="${esc(orgProfile.kpp || "")}"></label>
+            <label>ОГРН <input id="org-ogrn" placeholder="13 или 15 цифр" value="${esc(orgProfile.ogrn || "")}"></label>
+            <label>Телефон <input id="org-phone" value="${esc(orgProfile.phone || "")}"></label>
+            <label>Email <input id="org-email" value="${esc(orgProfile.email || "")}"></label>
+            <label>Юридический адрес <input id="org-legal-addr" value="${esc(orgProfile.legal_address || "")}"></label>
+            <label>Фактический адрес <input id="org-actual-addr" value="${esc(orgProfile.actual_address || "")}"></label>
+            <label>Банк <input id="org-bank-name" value="${esc(orgProfile.bank_name || "")}"></label>
+            <label>БИК <input id="org-bik" placeholder="9 цифр" value="${esc(orgProfile.bik || "")}"></label>
+            <label>Расчётный счёт <input id="org-rs" placeholder="20 цифр" value="${esc(orgProfile.settlement_account || "")}"></label>
+            <label>Корреспондентский счёт <input id="org-ks" placeholder="20 цифр" value="${esc(orgProfile.corr_account || "")}"></label>
+            <label>Должность руководителя <input id="org-dir-pos" value="${esc(orgProfile.director_position || "")}"></label>
+            <label>ФИО руководителя <input id="org-dir-name" value="${esc(orgProfile.director_name || "")}"></label>
+            <label>Основание полномочий <input id="org-auth-basis" placeholder="Устав / Доверенность №..." value="${esc(orgProfile.authority_basis || "")}"></label>
+          </div>
+          <div class="perm-bar" style="margin-top:10px;">
+            <div class="perm-picker-slot" id="org-director-slot"></div>
+            <div class="perm-picker-slot" id="org-incoming-reg-slot"></div>
+            <button class="primary" id="org-save" type="button"><span class="nf">&#xf0c7;</span>Сохранить реквизиты</button>
+          </div>
+        </div>`;
+      let selectedDirectorId = orgProfile.director_user_id || "";
+      const dirSlot = root.querySelector("#org-director-slot");
+      if (dirSlot) {
+        dirSlot.replaceChildren(createPersonPicker({
+          placeholder: "Руководитель в СЭД для подписи кадровых документов...",
+          initialValue: selectedDirectorId,
+          onSelect: (uid) => {
+            selectedDirectorId = uid || "";
+            const found = directoryList.find((user) => user.user_id === selectedDirectorId);
+            if (!found) return;
+            const posInput = root.querySelector("#org-dir-pos");
+            const nameInput = root.querySelector("#org-dir-name");
+            if (posInput && !posInput.value.trim()) posInput.value = found.position || "";
+            if (nameInput && !nameInput.value.trim()) nameInput.value = found.full_name || "";
+          }
+        }));
+      }
+      let selectedIncomingRegId = orgProfile.incoming_registrar_user_id || defaultIncomingRegistrarId();
+      const incRegSlot = root.querySelector("#org-incoming-reg-slot");
+      if (incRegSlot) {
+        incRegSlot.replaceChildren(createPersonPicker({
+          placeholder: "Канцелярия входящих (по умолчанию Акинина)...",
+          value: selectedIncomingRegId,
+          onSelect: (uid) => { selectedIncomingRegId = uid || ""; }
+        }));
+      }
+      root.querySelector("#org-save").onclick = async () => {
+        try {
+          await api("/v1/organization-profile", "PUT", {
+            full_name: root.querySelector("#org-full-name").value,
+            short_name: root.querySelector("#org-short-name").value,
+            inn: root.querySelector("#org-inn").value,
+            kpp: root.querySelector("#org-kpp").value,
+            ogrn: root.querySelector("#org-ogrn").value,
+            legal_address: root.querySelector("#org-legal-addr").value,
+            actual_address: root.querySelector("#org-actual-addr").value,
+            phone: root.querySelector("#org-phone").value,
+            email: root.querySelector("#org-email").value,
+            bank_name: root.querySelector("#org-bank-name").value,
+            bik: root.querySelector("#org-bik").value,
+            settlement_account: root.querySelector("#org-rs").value,
+            corr_account: root.querySelector("#org-ks").value,
+            director_position: root.querySelector("#org-dir-pos").value,
+            director_name: root.querySelector("#org-dir-name").value,
+            director_user_id: selectedDirectorId,
+            incoming_registrar_user_id: selectedIncomingRegId,
+            authority_basis: root.querySelector("#org-auth-basis").value
+          });
+          orgLetterhead = null;
+          ensureOrgLetterhead();
+          showError("");
+          await renderRequisitesPage();
+        } catch (err) { showError(err.message); }
+      };
+    }
 
     async function renderAdminPage() {
       const roles = profileData?.user?.roles || [];
@@ -7191,6 +7561,7 @@
         root.innerHTML = `<div class="panel"><h2>Права доступа</h2><p>Панель доступна администратору или руководителю контура.</p></div>`;
         return;
       }
+      if (isAdmin) return renderRightsMatrix(root);
       const manageableContours = isAdmin ? contourDefs : contourDefs.filter((c) => hasContour(c.code, "manage"));
       const [data, contourData, orgProfile] = await Promise.all([
         isAdmin ? api("/v1/role-grants") : Promise.resolve({ items: [] }),
