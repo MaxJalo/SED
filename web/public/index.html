@@ -640,6 +640,7 @@
     .poka-check-list li.fail { color: #9b2c2c; font-weight: 500; }
     .step-missing { border-color: #e53e3e !important; box-shadow: 0 0 0 1px rgba(229, 62, 62, 0.25); }
     .poka-dialog__box { max-width: 560px; height: auto; max-height: 85vh; }
+    .poka-dialog__box.has-type-mark { border-left: 6px solid var(--type-mark, var(--accent)); }
     .poka-dialog__box.is-wide { max-width: 760px; }
     .purchase-facts { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-width: 720px; }
     .purchase-facts > div, .purchase-facts > label { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: #fff; }
@@ -795,7 +796,33 @@
     .rights-matrix thead th { position: sticky; top: 0; background: #fff; z-index: 2; white-space: nowrap; }
     .rights-matrix th:first-child, .rights-matrix td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
     .rights-matrix thead th:first-child { z-index: 3; }
-    .rights-matrix select { width: 132px; height: 32px; margin: 0; }
+    .rights-matrix select { width: 132px; height: 32px; margin: 0; font-weight: 600; }
+    .rights-matrix select.is-none { background: #f3f4f6; color: var(--ink-70); border-color: rgba(20, 21, 31, 0.16); }
+    .rights-matrix select.is-view,
+    .rights-bulk select.is-view { background: #eef1ff; color: #2a31b8; border-color: rgba(51, 57, 241, 0.35); }
+    .rights-matrix select.is-cards,
+    .rights-bulk select.is-cards { background: #edf7f1; color: var(--ok); border-color: rgba(27, 110, 73, 0.35); }
+    .rights-matrix select.is-lead,
+    .rights-bulk select.is-lead { background: #fdf6e7; color: #8a4f08; border-color: rgba(180, 105, 14, 0.4); }
+    .rights-matrix select.is-manage,
+    .rights-bulk select.is-manage { background: #f8eef8; color: #7a2e78; border-color: rgba(122, 46, 120, 0.35); }
+    .rights-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 8px; }
+    .rights-legend-item { display: inline-flex; align-items: flex-start; gap: 8px; max-width: 320px; margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-70); }
+    .rights-legend-item strong { color: var(--ink); font-weight: 650; }
+    .rights-swatch { width: 12px; height: 12px; margin-top: 2px; border-radius: 4px; flex: none; }
+    .rights-swatch.is-none { background: #c5c8d1; }
+    .rights-swatch.is-view { background: #2a31b8; }
+    .rights-swatch.is-cards { background: var(--ok); }
+    .rights-swatch.is-lead { background: #b4690e; }
+    .rights-swatch.is-manage { background: #7a2e78; }
+    .rights-note { margin: 0 0 12px; }
+    .rights-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+    .rights-bulk select { width: 220px; max-width: 100%; }
+    .rights-count { margin-right: 4px; }
+    .rights-person { display: flex; align-items: center; gap: 8px; }
+    .rights-pick { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; }
+    .rights-matrix tr.is-picked td { background: rgba(51, 57, 241, 0.04); }
+    .rights-matrix tr.is-picked td:first-child { background: #f7f7fe; }
     .rights-name { margin: 0; padding: 0; height: auto; border: none; background: transparent; color: var(--accent); font-weight: 650; text-align: left; cursor: pointer; }
     .rights-name:hover { background: transparent; border: none; text-decoration: underline; }
     .rights-floor { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-70); white-space: normal; }
@@ -830,9 +857,7 @@
     .route-float .route-spawn { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
     .route-float .route-spawn-row { display: grid; grid-template-columns: 1fr 1fr 28px; gap: 4px; }
     .route-links { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 28; }
-    .type-action { --type-label: 148px; --type-gap: 12px; position: relative; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 28px 10px 16px; background: #fff; overflow: hidden; }
-    .type-action-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }
-    .type-action-caption { margin: 0; font-size: 14px; font-weight: 700; line-height: 20px; }
+    .type-action { --type-label: 148px; --type-gap: 12px; position: relative; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 28px 10px 12px; background: #fff; }
     .type-action-del { position: absolute; top: 6px; right: 6px; z-index: 2; width: 22px; height: 22px; margin: 0; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--danger); font-size: 18px; line-height: 20px; cursor: pointer; }
     .type-action-del:hover { background: #fdf1ef; }
     .type-action .row { margin: 0; }
@@ -7193,6 +7218,17 @@
       { kind: "signing", affirm: true, label: "Утверждение", color: "#7a4e32", ink: "#fff" },
       { kind: "registration", affirm: false, label: "Регистрация", color: "#2f6fdb", ink: "#fff" }
     ];
+    const routeExtraKey = "sed-route-paints";
+    let routeExtraPaints = [];
+    try {
+      const storedPaints = JSON.parse(localStorage.getItem(routeExtraKey) || "[]");
+      if (Array.isArray(storedPaints)) routeExtraPaints = storedPaints.filter((item) => item && item.label && item.kind);
+    } catch (err) { routeExtraPaints = []; }
+    const routeExtraColors = ["#5b6ee1", "#0f8b8d", "#c26b2d", "#6b4c9a", "#b23a6a", "#3d6b4f", "#8a6a2f", "#3a6ea5"];
+    function routeAllPaints() { return routePalette.concat(routeExtraPaints); }
+    function sameRoutePaint(a, b) {
+      return Boolean(a && b && a.kind === b.kind && Boolean(a.affirm) === Boolean(b.affirm) && a.label === b.label);
+    }
     let routeCatalog = [];
     let routeDraft = null;
     let routePaint = routePalette[2];
@@ -7202,6 +7238,9 @@
     let contourFocusUserId = "";
     let rightsDept = "";
     let rightsQuery = "";
+    let rightsPicked = new Set();
+    let rightsBulkDomain = "общий";
+    let rightsBulkLevel = "cards";
 
     function indexRoleGrants(items) {
       const byUser = new Map();
@@ -7224,6 +7263,14 @@
       return "Нет";
     }
 
+    function rightsLevelClass(code) {
+      if (code === "view") return "is-view";
+      if (code === "cards") return "is-cards";
+      if (code === "lead") return "is-lead";
+      if (code === "manage") return "is-manage";
+      return "is-none";
+    }
+
     async function renderRightsMatrix(root) {
       const [roleData, contourData] = await Promise.all([
         api("/v1/role-grants"),
@@ -7243,6 +7290,8 @@
             </select>
             <input id="rights-q" placeholder="Фамилия, должность или отдел" aria-label="Поиск сотрудника">
           </div>
+          <div class="rights-legend" id="rights-legend"></div>
+          <p class="muted rights-note">В проектах карточки открыты всем. «Нет» и «Просмотр» там не выдаются.</p>
           <div id="rights-grid"></div>
         </div>`;
       const dept = root.querySelector("#rights-dept");
@@ -7250,6 +7299,23 @@
       dept.value = departments.includes(rightsDept) ? rightsDept : "";
       rightsDept = dept.value;
       query.value = rightsQuery;
+      let rightsApplyBusy = false;
+      const legend = root.querySelector("#rights-legend");
+      [
+        { code: "", label: "Нет", hint: "Контур скрыт, чужие документы недоступны" },
+        ...contourLevelDefs.map((level) => ({ code: level.code, label: rightsLevelLabel(level.code), hint: level.hint }))
+      ].forEach((level) => {
+        const item = document.createElement("p");
+        item.className = "rights-legend-item";
+        const swatch = document.createElement("span");
+        swatch.className = "rights-swatch " + rightsLevelClass(level.code);
+        const text = document.createElement("span");
+        const title = document.createElement("strong");
+        title.textContent = level.label;
+        text.append(title, document.createTextNode(" — " + level.hint));
+        item.append(swatch, text);
+        legend.append(item);
+      });
       const people = () => {
         const needle = rightsQuery.trim().toLowerCase();
         if (!rightsDept && !needle) return [];
@@ -7261,7 +7327,10 @@
       };
       const paint = () => {
         const host = root.querySelector("#rights-grid");
+        if (!host) return;
         const rows = people();
+        const visible = new Set(rows.map((person) => person.user_id));
+        for (const id of [...rightsPicked]) if (!visible.has(id)) rightsPicked.delete(id);
         host.replaceChildren();
         if (!rightsDept && !rightsQuery.trim()) {
           const empty = document.createElement("p");
@@ -7277,6 +7346,82 @@
           host.append(empty);
           return;
         }
+        const bar = document.createElement("div");
+        bar.className = "rights-bulk";
+        const count = document.createElement("span");
+        count.className = "muted rights-count";
+        count.textContent = rightsPicked.size ? "Выбрано: " + rightsPicked.size : "Отметьте сотрудников";
+        const domainSel = document.createElement("select");
+        domainSel.setAttribute("aria-label", "Контур для выдачи");
+        contourDefs.forEach((contour) => domainSel.append(new Option(contour.label, contour.code)));
+        if (!contourDefs.some((contour) => contour.code === rightsBulkDomain)) rightsBulkDomain = "общий";
+        domainSel.value = rightsBulkDomain;
+        const levelSel = document.createElement("select");
+        levelSel.setAttribute("aria-label", "Уровень для выдачи");
+        const fillBulkLevels = () => {
+          const floor = domainSel.value === "проекты";
+          const current = levelSel.options.length ? levelSel.value : rightsBulkLevel;
+          levelSel.replaceChildren();
+          if (!floor) levelSel.append(new Option("Нет", ""));
+          contourLevelDefs.forEach((level) => {
+            if (floor && level.code === "view") return;
+            const opt = new Option(rightsLevelLabel(level.code), level.code);
+            opt.title = level.hint;
+            levelSel.append(opt);
+          });
+          const allowed = [...levelSel.options].some((opt) => opt.value === current);
+          levelSel.value = allowed ? current : (floor ? "cards" : "");
+          rightsBulkLevel = levelSel.value;
+          levelSel.className = "rights-level " + rightsLevelClass(levelSel.value);
+        };
+        domainSel.addEventListener("change", () => {
+          rightsBulkDomain = domainSel.value;
+          fillBulkLevels();
+        });
+        levelSel.addEventListener("change", () => {
+          rightsBulkLevel = levelSel.value;
+          levelSel.className = "rights-level " + rightsLevelClass(levelSel.value);
+        });
+        fillBulkLevels();
+        const apply = document.createElement("button");
+        apply.type = "button";
+        apply.className = "primary";
+        apply.textContent = rightsApplyBusy ? "Выдаю…" : "Выдать выбранным";
+        apply.disabled = rightsApplyBusy || rightsPicked.size === 0;
+        apply.addEventListener("click", async () => {
+          if (rightsApplyBusy || !rightsPicked.size) return;
+          rightsApplyBusy = true;
+          apply.disabled = true;
+          apply.textContent = "Выдаю…";
+          root.querySelectorAll(".rights-matrix select, .rights-pick").forEach((el) => { el.disabled = true; });
+          const ids = [...rightsPicked];
+          const domain = rightsBulkDomain;
+          const level = rightsBulkLevel;
+          const floor = domain === "проекты";
+          try {
+            for (const userId of ids) {
+              const grant = contourItems.find((item) => item.user_id === userId && item.business_domain === domain);
+              if (!level || (floor && level === "cards")) {
+                if (grant) await api("/v1/contour-grants/" + grant.id, "DELETE");
+              } else if (!grant || grant.access_level !== level) {
+                await api("/v1/contour-grants", "PUT", { user_id: userId, business_domain: domain, access_level: level });
+              }
+            }
+            showError("");
+          } catch (err) {
+            showError(err.message);
+          }
+          try {
+            const fresh = await api("/v1/contour-grants");
+            contourItems = fresh.items || [];
+          } catch (err) {
+            showError(err.message);
+          }
+          rightsApplyBusy = false;
+          paint();
+        });
+        bar.append(count, domainSel, levelSel, apply);
+        host.append(bar);
         const wrap = document.createElement("div");
         wrap.className = "rights-matrix-wrap";
         const table = document.createElement("table");
@@ -7284,7 +7429,27 @@
         const head = document.createElement("thead");
         const headRow = document.createElement("tr");
         const nameHead = document.createElement("th");
-        nameHead.textContent = "Сотрудник";
+        const headPerson = document.createElement("span");
+        headPerson.className = "rights-person";
+        const pickAll = document.createElement("input");
+        pickAll.type = "checkbox";
+        pickAll.className = "rights-pick";
+        pickAll.setAttribute("aria-label", "Выбрать всех в списке");
+        const allOn = rows.length > 0 && rows.every((person) => rightsPicked.has(person.user_id));
+        const someOn = rows.some((person) => rightsPicked.has(person.user_id));
+        pickAll.checked = allOn;
+        pickAll.indeterminate = someOn && !allOn;
+        pickAll.addEventListener("change", () => {
+          rows.forEach((person) => {
+            if (allOn) rightsPicked.delete(person.user_id);
+            else rightsPicked.add(person.user_id);
+          });
+          paint();
+        });
+        const headLabel = document.createElement("span");
+        headLabel.textContent = "Сотрудник";
+        headPerson.append(pickAll, headLabel);
+        nameHead.append(headPerson);
         headRow.append(nameHead);
         contourDefs.forEach((contour) => {
           const th = document.createElement("th");
@@ -7301,13 +7466,27 @@
         const body = document.createElement("tbody");
         rows.forEach((person) => {
           const tr = document.createElement("tr");
+          if (rightsPicked.has(person.user_id)) tr.classList.add("is-picked");
           const tdName = document.createElement("td");
+          const personCell = document.createElement("span");
+          personCell.className = "rights-person";
+          const pick = document.createElement("input");
+          pick.type = "checkbox";
+          pick.className = "rights-pick";
+          pick.checked = rightsPicked.has(person.user_id);
+          pick.setAttribute("aria-label", "Выбрать " + (person.full_name || "сотрудника"));
+          pick.addEventListener("change", () => {
+            if (pick.checked) rightsPicked.add(person.user_id);
+            else rightsPicked.delete(person.user_id);
+            paint();
+          });
           const name = document.createElement("button");
           name.type = "button";
           name.className = "rights-name";
           name.textContent = person.full_name || person.user_id;
           name.addEventListener("click", () => openRightsCard(person));
-          tdName.append(name);
+          personCell.append(pick, name);
+          tdName.append(personCell);
           tr.append(tdName);
           contourDefs.forEach((contour) => {
             const td = document.createElement("td");
@@ -7324,6 +7503,8 @@
             });
             const granted = grant?.access_level || "";
             sel.value = floor ? (granted === "lead" || granted === "manage" ? granted : "cards") : granted;
+            sel.className = "rights-level " + rightsLevelClass(sel.value);
+            sel.disabled = rightsApplyBusy;
             if (grant) {
               const who = directoryMap[grant.granted_by] || grant.granted_by || "";
               sel.title = [who, grant.updated_at || grant.created_at].filter(Boolean).join(" · ");
@@ -7333,6 +7514,7 @@
             sel.addEventListener("change", async () => {
               const next = sel.value;
               const previous = floor ? (granted === "lead" || granted === "manage" ? granted : "cards") : granted;
+              sel.className = "rights-level " + rightsLevelClass(next);
               try {
                 if (!next || (floor && next === "cards")) {
                   if (grant) await api("/v1/contour-grants/" + grant.id, "DELETE");
@@ -7345,6 +7527,7 @@
                 paint();
               } catch (err) {
                 sel.value = previous;
+                sel.className = "rights-level " + rightsLevelClass(previous);
                 showError(err.message);
               }
             });
@@ -8002,10 +8185,13 @@
     }
 
     function routePaintOf(step) {
+      const custom = routeExtraPaints.find((item) => item.kind === step.kind && Boolean(item.affirm) === Boolean(step.is_affirmation) && item.label === (step.caption || ""));
+      if (custom) return custom;
       return routePalette.find((item) => item.kind === step.kind && Boolean(item.affirm) === Boolean(step.is_affirmation)) || routePalette[2];
     }
 
     function routeMark(paint) {
+      if (paint.custom) return paint.color;
       if (paint.kind === "review") return "#8d6d00";
       if (paint.kind === "acknowledgment") return "#3f6b34";
       if (paint.kind === "resolution") return "#a85d12";
@@ -8495,43 +8681,40 @@
       const row = (routeButtonDecisions[kind] || []).find((item) => item[0] === decision);
       return row ? row[1] : "";
     }
-    function openTypeSettingsWindow(current, canManageType, canEditActions) {
-      if (!pdModal || !current || !current.id) return;
+    function openTypeSettingsWindow(current, canEditActions) {
+      if (!pdModal || !current || !current.id || !routePaint) return;
+      const paintKind = routePaint.kind;
       const box = pdModal.querySelector(".poka-dialog__box");
       box.classList.remove("is-wide");
-      pdModal.querySelector("#pd-title").textContent = "Настройка типа · " + (current.type_name || "");
+      box.classList.add("has-type-mark");
+      box.style.setProperty("--type-mark", routePaint.color);
+      pdModal.querySelector("#pd-title").textContent = routePaint.label;
       const body = pdModal.querySelector("#pd-body");
       body.replaceChildren();
-      const typeRow = (profileData?.document_types || []).find((item) => item.code === current.type_code);
-      const saved = Array.isArray(typeRow?.actions) ? typeRow.actions.map((action) => ({ ...action })) : [];
-      const seenButtons = new Set();
-      const rows = saved.length ? saved : [];
-      if (!saved.length) {
-        for (const step of current.steps || []) {
-          for (const item of defaultDecisions(step.kind, step)) {
-            const key = step.kind + ":" + item.code;
-            if (seenButtons.has(key)) continue;
-            seenButtons.add(key);
-            rows.push({ label: item.label, kind: step.kind, decision: item.code, reason: Boolean(item.reason), primary: Boolean(item.primary) });
-          }
-        }
-      }
       let nameInput = null;
-      if (canManageType) {
+      if (routePaint.custom) {
         const nameLabel = document.createElement("label");
         const nameTitle = document.createElement("span");
-        nameTitle.textContent = "Название вида";
+        nameTitle.textContent = "Название типа";
         nameInput = document.createElement("input");
-        nameInput.maxLength = 80;
-        nameInput.value = current.type_name || "";
+        nameInput.maxLength = 40;
+        nameInput.value = routePaint.label;
         nameLabel.append(nameTitle, nameInput);
         body.append(nameLabel);
       }
+      const typeRow = (profileData?.document_types || []).find((item) => item.code === current.type_code);
+      const saved = Array.isArray(typeRow?.actions) ? typeRow.actions.map((action) => ({ ...action })) : [];
+      const mine = saved.filter((action) => action.kind === paintKind);
+      const rows = mine.length
+        ? mine
+        : defaultDecisions(paintKind, { is_affirmation: Boolean(routePaint.affirm) }).map((item) => ({
+          label: item.label, kind: paintKind, decision: item.code, reason: Boolean(item.reason), primary: Boolean(item.primary)
+        }));
       const lead = document.createElement("p");
       lead.className = "muted";
-      lead.textContent = saved.length
-        ? "Эти кнопки стоят на документе вместо стандартных кнопок своего шага."
-        : "Сейчас на документе стандартные кнопки шагов. Сохраните список, чтобы заменить их для этого вида.";
+      lead.textContent = mine.length
+        ? "Эти кнопки ставятся, когда на маршруте выбран этот тип."
+        : "Пока стоят стандартные кнопки. Сохраните список, чтобы заменить их у этого типа.";
       body.append(lead);
       const list = document.createElement("div");
       list.className = "type-actions";
@@ -8541,16 +8724,6 @@
         rows.forEach((row, index) => {
           const card = document.createElement("div");
           card.className = "type-action";
-          const bar = document.createElement("i");
-          bar.className = "type-action-bar";
-          const head = document.createElement("div");
-          head.className = "type-action-caption";
-          const syncMark = () => {
-            const item = routePalette.find((entry) => entry.kind === kind.value && !entry.affirm) || routePalette[2];
-            bar.style.background = item.color;
-            head.textContent = item.label;
-            head.style.color = routeMark(item);
-          };
           const captionLabel = document.createElement("label");
           const captionName = document.createElement("span");
           captionName.textContent = "Кнопка на документе";
@@ -8560,38 +8733,28 @@
           caption.disabled = !canEditActions;
           caption.addEventListener("input", () => { row.label = caption.value; });
           captionLabel.append(captionName, caption);
-          const kindLabel = document.createElement("label");
-          const kindName = document.createElement("span");
-          kindName.textContent = "Шаг";
-          const kind = document.createElement("select");
-          routeButtonKinds.forEach(([code, title]) => kind.append(new Option(title, code)));
-          kind.value = routeButtonDecisions[row.kind] ? row.kind : "approval";
-          kind.disabled = !canEditActions;
           const decisionLabel = document.createElement("label");
           const decisionName = document.createElement("span");
           decisionName.textContent = "Логика";
           const decision = document.createElement("select");
           const logic = document.createElement("div");
           logic.className = "muted type-logic";
+          row.kind = paintKind;
           const fillDecisions = () => {
-            const options = routeButtonDecisions[kind.value] || [];
+            const options = routeButtonDecisions[paintKind] || [];
             decision.replaceChildren();
+            if (!options.length) return;
             options.forEach(([code, title]) => decision.append(new Option(title, code)));
             if (!options.some((item) => item[0] === row.decision)) row.decision = options[0][0];
             decision.value = row.decision;
-            logic.textContent = buttonLogicText(kind.value, decision.value);
+            logic.textContent = buttonLogicText(paintKind, decision.value);
           };
-          kind.addEventListener("change", () => {
-            row.kind = kind.value;
-            fillDecisions();
-            syncMark();
-          });
           decision.addEventListener("change", () => {
             row.decision = decision.value;
             row.reason = row.decision === "return" || row.decision === "reject" || row.decision === "recommend";
             reason.checked = row.reason;
             reason.disabled = !canEditActions || row.reason;
-            logic.textContent = buttonLogicText(kind.value, decision.value);
+            logic.textContent = buttonLogicText(paintKind, decision.value);
           });
           decision.disabled = !canEditActions;
           const reasonLabel = document.createElement("label");
@@ -8603,11 +8766,9 @@
           reason.disabled = !canEditActions || reason.checked && (row.decision === "return" || row.decision === "reject" || row.decision === "recommend");
           reason.addEventListener("change", () => { row.reason = reason.checked; });
           reasonLabel.append(reasonName, reason);
-          kindLabel.append(kindName, kind);
           decisionLabel.append(decisionName, decision);
           fillDecisions();
-          syncMark();
-          card.append(bar, head, captionLabel, kindLabel, decisionLabel, logic, reasonLabel);
+          card.append(captionLabel, decisionLabel, logic, reasonLabel);
           if (canEditActions) {
             const remove = document.createElement("button");
             remove.type = "button";
@@ -8625,17 +8786,20 @@
         if (!rows.length) {
           const empty = document.createElement("p");
           empty.className = "muted";
-          empty.textContent = "Кнопок нет: на документе останутся стандартные кнопки шага.";
+          empty.textContent = routeButtonDecisions[paintKind]
+            ? "Кнопок нет. На документе останутся стандартные кнопки этого типа."
+            : "У этого типа нет кнопок.";
           list.append(empty);
         }
       };
       paint();
-      if (canEditActions) {
+      if (canEditActions && routeButtonDecisions[paintKind]) {
         const add = document.createElement("button");
         add.type = "button";
         add.textContent = "Добавить кнопку";
         add.onclick = () => {
-          rows.push({ label: "Новая кнопка", kind: "approval", decision: "approve", reason: false, primary: rows.length === 0 });
+          const first = routeButtonDecisions[paintKind][0];
+          rows.push({ label: "Новая кнопка", kind: paintKind, decision: first[0], reason: false, primary: rows.length === 0 });
           paint();
         };
         body.append(add);
@@ -8644,42 +8808,58 @@
       const closeEls = pdModal.querySelectorAll("[data-pd-close]");
       const onKey = (ev) => { if (ev.key === "Escape") closeTypeSettings(); };
       function closeTypeSettings() {
+        box.classList.remove("has-type-mark");
+        box.style.removeProperty("--type-mark");
         pdModal.hidden = true;
         document.body.classList.remove("wvc-modal-open");
         document.removeEventListener("keydown", onKey);
         closeEls.forEach((el) => el.removeEventListener("click", closeTypeSettings));
       }
-      foot.replaceChildren(actionBtn("Закрыть", closeTypeSettings));
-      if (canManageType) {
-        foot.append(actionBtn("Удалить вид", async () => {
-          if (!window.confirm("Удалить тип «" + ((nameInput && nameInput.value.trim()) || current.type_name || "") + "»?")) return;
-          await api("/v1/route-templates/" + current.id, "DELETE");
-          routeCatalog = (await api("/v1/route-templates")).items || [];
-          routeDraft = routeCatalog.length ? structuredClone(routeCatalog[0]) : null;
-          routeFocus = -1;
-          routeStageOpen = 0;
-          profileData = await api("/v1/profile");
+      const rememberTypeName = () => {
+        if (!routePaint.custom || !nameInput) return;
+        const next = nameInput.value.trim();
+        if (!next) throw new Error("Укажите название типа");
+        const clash = routeAllPaints().some((item) => item !== routePaint && item.label.toLowerCase() === next.toLowerCase());
+        if (clash) throw new Error("Тип с таким названием уже есть");
+        const prev = routePaint.label;
+        routePaint.label = next;
+        (routeDraft.steps || []).forEach((step) => {
+          if (step.caption === prev && step.kind === routePaint.kind && Boolean(step.is_affirmation) === Boolean(routePaint.affirm)) step.caption = next;
+        });
+        localStorage.setItem(routeExtraKey, JSON.stringify(routeExtraPaints));
+      };
+      foot.replaceChildren();
+      if (routePaint.custom) {
+        foot.append(actionBtn("Удалить тип", () => {
+          if (!window.confirm("Удалить тип «" + routePaint.label + "»?")) return;
+          const label = routePaint.label;
+          routeExtraPaints = routeExtraPaints.filter((item) => item.label !== label);
+          localStorage.setItem(routeExtraKey, JSON.stringify(routeExtraPaints));
+          routePaint = routePalette.find((item) => item.kind === paintKind && Boolean(item.affirm) === Boolean(routePaint.affirm)) || routePalette[2];
           closeTypeSettings();
           showError("");
-          await renderRouteTemplatesPage();
+          renderRouteTemplatesPage();
         }, "danger"));
       }
-      if (canEditActions) {
+      if (routePaint.custom || (canEditActions && routeButtonDecisions[paintKind])) {
         foot.append(actionBtn("Сохранить", async () => {
-          const actions = rows.map((row, index) => ({
+          const edited = rows.map((row, index) => ({
             label: (row.label || "").trim(),
-            kind: row.kind,
+            kind: paintKind,
             decision: row.decision,
             reason: Boolean(row.reason) || row.decision === "return" || row.decision === "reject" || row.decision === "recommend",
-            primary: rows.findIndex((item) => item.kind === row.kind) === index
+            primary: rows.findIndex((item) => item.kind === paintKind) === index
           })).filter((row) => row.label);
-          const payload = { actions };
-          if (nameInput) payload.name = nameInput.value.trim();
-          const savedTemplate = await api("/v1/route-templates/" + current.id, "PATCH", payload);
+          const payload = { actions: saved.filter((action) => action.kind !== paintKind).concat(edited) };
+          let savedTemplate = null;
+          if (canEditActions && routeButtonDecisions[paintKind]) {
+            savedTemplate = await api("/v1/route-templates/" + current.id, "PATCH", payload);
+          }
           if (savedTemplate && savedTemplate.id) {
             routeCatalog = routeCatalog.map((item) => item.id === savedTemplate.id ? savedTemplate : item);
             routeDraft = structuredClone(savedTemplate);
           }
+          rememberTypeName();
           profileData = await api("/v1/profile");
           closeTypeSettings();
           showError("");
@@ -8687,6 +8867,64 @@
         }, "primary"));
       }
       closeEls.forEach((el) => el.addEventListener("click", closeTypeSettings));
+      document.addEventListener("keydown", onKey);
+      pdModal.hidden = false;
+      document.body.classList.add("wvc-modal-open");
+    }
+
+    function openKindSettingsWindow(current) {
+      if (!pdModal || !current || !current.id) return;
+      const box = pdModal.querySelector(".poka-dialog__box");
+      box.classList.remove("is-wide");
+      box.classList.remove("has-type-mark");
+      box.style.removeProperty("--type-mark");
+      pdModal.querySelector("#pd-title").textContent = "Настройка вида";
+      const body = pdModal.querySelector("#pd-body");
+      body.replaceChildren();
+      const nameLabel = document.createElement("label");
+      const nameTitle = document.createElement("span");
+      nameTitle.textContent = "Название вида";
+      const nameInput = document.createElement("input");
+      nameInput.maxLength = 80;
+      nameInput.value = current.type_name || "";
+      nameLabel.append(nameTitle, nameInput);
+      body.append(nameLabel);
+      const foot = pdModal.querySelector("#pd-foot");
+      const closeEls = pdModal.querySelectorAll("[data-pd-close]");
+      const onKey = (ev) => { if (ev.key === "Escape") closeKindSettings(); };
+      function closeKindSettings() {
+        pdModal.hidden = true;
+        document.body.classList.remove("wvc-modal-open");
+        document.removeEventListener("keydown", onKey);
+        closeEls.forEach((el) => el.removeEventListener("click", closeKindSettings));
+      }
+      foot.replaceChildren(
+        actionBtn("Закрыть", closeKindSettings),
+        actionBtn("Удалить вид", async () => {
+          if (!window.confirm("Удалить вид «" + (nameInput.value.trim() || current.type_name || "") + "»?")) return;
+          await api("/v1/route-templates/" + current.id, "DELETE");
+          routeCatalog = (await api("/v1/route-templates")).items || [];
+          routeDraft = routeCatalog.length ? structuredClone(routeCatalog[0]) : null;
+          routeFocus = -1;
+          routeStageOpen = 0;
+          profileData = await api("/v1/profile");
+          closeKindSettings();
+          showError("");
+          await renderRouteTemplatesPage();
+        }, "danger"),
+        actionBtn("Сохранить", async () => {
+          const savedTemplate = await api("/v1/route-templates/" + current.id, "PATCH", { name: nameInput.value.trim() });
+          if (savedTemplate && savedTemplate.id) {
+            routeCatalog = routeCatalog.map((item) => item.id === savedTemplate.id ? savedTemplate : item);
+            routeDraft = structuredClone(savedTemplate);
+          }
+          profileData = await api("/v1/profile");
+          closeKindSettings();
+          showError("");
+          await renderRouteTemplatesPage();
+        }, "primary")
+      );
+      closeEls.forEach((el) => el.addEventListener("click", closeKindSettings));
       document.addEventListener("keydown", onKey);
       pdModal.hidden = false;
       document.body.classList.add("wvc-modal-open");
@@ -8700,7 +8938,7 @@
         root.innerHTML = `<div class="panel"><h2>Маршруты</h2><p>Шаблоны маршрутов настраивает канцелярия или руководитель для своих маршрутов.</p></div>`;
         return;
       }
-      if (!routeCatalog.length) routeCatalog = (await api("/v1/route-templates")).items || [];
+      routeCatalog = (await api("/v1/route-templates")).items || [];
       if (!routeDraft && routeCatalog.length) routeDraft = structuredClone(routeCatalog[0]);
       const current = routeDraft || { id: "", type_name: "", created_by: "", steps: [] };
       if (!current.steps) current.steps = [];
@@ -8749,11 +8987,19 @@
       const customType = String(current.type_code || "").startsWith("процесс_");
       const canManageType = customType && (roles.includes("clerk") || roles.includes("admin") || (roles.includes("manager") && current.created_by === meId));
       const canEditActions = roles.includes("clerk") || roles.includes("admin") || canManageType;
-      settingsBtn.onclick = () => openTypeSettingsWindow(current, canManageType, canEditActions);
-      routePalette.forEach((item) => {
+      settingsBtn.onclick = () => openTypeSettingsWindow(current, canEditActions);
+      const kindRow = root.querySelector("#route-pick")?.closest(".row");
+      if (canManageType && kindRow) {
+        const kindBtn = document.createElement("button");
+        kindBtn.type = "button";
+        kindBtn.textContent = "Настройка вида";
+        kindBtn.onclick = () => openKindSettingsWindow(current);
+        kindRow.append(kindBtn);
+      }
+      routeAllPaints().forEach((item) => {
         const swatch = document.createElement("button");
         swatch.type = "button";
-        swatch.className = "route-swatch" + (routePaint.kind === item.kind && Boolean(routePaint.affirm) === Boolean(item.affirm) ? " is-on" : "");
+        swatch.className = "route-swatch" + (sameRoutePaint(routePaint, item) ? " is-on" : "");
         const dot = document.createElement("i");
         dot.style.background = item.color;
         swatch.append(dot, document.createTextNode(item.label));
@@ -8801,33 +9047,37 @@
           label.textContent = "Название типа";
           const input = document.createElement("input");
           input.id = "route-new-name";
-          input.maxLength = 80;
-          input.placeholder = "Например, служебная проверка";
+          input.maxLength = 40;
+          input.placeholder = "Название в списке типов";
+          const basis = document.createElement("p");
+          basis.className = "muted";
+          basis.style.margin = "0";
+          basis.textContent = "Основа: " + routePaint.label;
           const go = document.createElement("button");
           go.type = "button";
           go.className = "primary";
           go.textContent = "Создать";
           label.append(input);
-          box.append(label, go);
+          box.append(label, basis, go);
           legendHead.after(box);
           input.focus();
-          const submit = async () => {
+          const submit = () => {
             const name = input.value.trim();
-            if (!name) return;
-            go.disabled = true;
-            try {
-              const saved = await api("/v1/route-templates", "POST", { name });
-              routeCatalog = (await api("/v1/route-templates")).items || [];
-              routeDraft = structuredClone(routeCatalog.find((item) => item.id === saved.id) || saved);
-              routeFocus = -1;
-              routeStageOpen = 0;
-              profileData = await api("/v1/profile");
+            if (!name || go.disabled) return;
+            const existing = routeAllPaints().find((item) => item.label.toLowerCase() === name.toLowerCase());
+            if (existing) {
+              routePaint = existing;
               showError("");
-              await renderRouteTemplatesPage();
-            } catch (err) {
-              showError(err.message);
-              go.disabled = false;
+              renderRouteTemplatesPage();
+              return;
             }
+            const used = new Set(routeAllPaints().map((item) => item.color));
+            const color = routeExtraColors.find((item) => !used.has(item)) || routeExtraColors[routeExtraPaints.length % routeExtraColors.length];
+            routeExtraPaints.push({ kind: routePaint.kind, affirm: Boolean(routePaint.affirm), label: name, color, ink: "#fff", custom: true });
+            localStorage.setItem(routeExtraKey, JSON.stringify(routeExtraPaints));
+            routePaint = routeExtraPaints[routeExtraPaints.length - 1];
+            showError("");
+            renderRouteTemplatesPage();
           };
           go.onclick = () => { submit(); };
           input.addEventListener("keydown", (event) => {
