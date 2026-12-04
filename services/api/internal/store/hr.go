@@ -47,28 +47,28 @@ var hrAllTypeCodes = map[string]bool{
 	"трудовой_договор":               true,
 	"кадровое_допсоглашение":         true,
 	"соглашение_конфиденциальность":  true,
-	"стд_р":                          true,
-	"воинский_учет":                  true,
-	"расчетный_листок":               true,
-	"согласие_пдн":                   true,
-	"согласие_распространение_пдн":   true,
-	"лист_ознакомления_лна":          true,
-	"личное_дело":                    true,
-	"пвтр":                      true,
-	"положение_пдн":             true,
-	"положение_оплата":          true,
-	"штатное_расписание":        true,
-	"график_отпусков":           true,
-	"коллективный_договор":      true,
-	"табель":                    true,
-	"график_сменности":          true,
-	"книга_трудовых_книжек":     true,
-	"журнал_трудовых_договоров": true,
-	"инструкция_от":             true,
-	"соут":                      true,
-	"журнал_инструктажей":       true,
-	"медосмотр":                 true,
-	"несчастный_случай":         true,
+	"стд_р":                        true,
+	"воинский_учет":                true,
+	"расчетный_листок":             true,
+	"согласие_пдн":                 true,
+	"согласие_распространение_пдн": true,
+	"лист_ознакомления_лна":        true,
+	"личное_дело":                  true,
+	"пвтр":                         true,
+	"положение_пдн":                true,
+	"положение_оплата":             true,
+	"штатное_расписание":           true,
+	"график_отпусков":              true,
+	"коллективный_договор":         true,
+	"табель":                       true,
+	"график_сменности":             true,
+	"книга_трудовых_книжек":        true,
+	"журнал_трудовых_договоров":    true,
+	"инструкция_от":                true,
+	"соут":                         true,
+	"журнал_инструктажей":          true,
+	"медосмотр":                    true,
+	"несчастный_случай":            true,
 }
 
 func IsHRType(typeCode string) bool {
@@ -157,27 +157,27 @@ func IsHRPersonalDoc(typeCode string) bool {
 }
 
 type OrganizationProfile struct {
-	OrganizationCode  string    `json:"organization_code"`
-	FullName          string    `json:"full_name"`
-	ShortName         string    `json:"short_name"`
-	INN               string    `json:"inn"`
-	KPP               string    `json:"kpp"`
-	OGRN              string    `json:"ogrn"`
-	LegalAddress      string    `json:"legal_address"`
-	ActualAddress     string    `json:"actual_address"`
-	Phone             string    `json:"phone"`
-	Email             string    `json:"email"`
-	BankName          string    `json:"bank_name"`
-	BIK               string    `json:"bik"`
-	SettlementAccount string    `json:"settlement_account"`
-	CorrAccount       string    `json:"corr_account"`
-	DirectorPosition  string    `json:"director_position"`
-	DirectorName      string    `json:"director_name"`
+	OrganizationCode        string    `json:"organization_code"`
+	FullName                string    `json:"full_name"`
+	ShortName               string    `json:"short_name"`
+	INN                     string    `json:"inn"`
+	KPP                     string    `json:"kpp"`
+	OGRN                    string    `json:"ogrn"`
+	LegalAddress            string    `json:"legal_address"`
+	ActualAddress           string    `json:"actual_address"`
+	Phone                   string    `json:"phone"`
+	Email                   string    `json:"email"`
+	BankName                string    `json:"bank_name"`
+	BIK                     string    `json:"bik"`
+	SettlementAccount       string    `json:"settlement_account"`
+	CorrAccount             string    `json:"corr_account"`
+	DirectorPosition        string    `json:"director_position"`
+	DirectorName            string    `json:"director_name"`
 	DirectorUserID          string    `json:"director_user_id"`
 	IncomingRegistrarUserID string    `json:"incoming_registrar_user_id"`
 	AuthorityBasis          string    `json:"authority_basis"`
-	UpdatedBy         string    `json:"updated_by,omitempty"`
-	UpdatedAt         time.Time `json:"updated_at,omitempty"`
+	UpdatedBy               string    `json:"updated_by,omitempty"`
+	UpdatedAt               time.Time `json:"updated_at,omitempty"`
 }
 
 func (s *Store) GetOrganizationProfile(ctx context.Context, orgCode string) (OrganizationProfile, error) {
@@ -371,6 +371,10 @@ func (s *Store) SyncDepartmentContourGrants(ctx context.Context, userID, orgCode
 		WHERE contour_grants.granted_by = $5
 	`, userID, orgCode, HRContourDomain, ContourLevelLead, systemHRGrantBy, wantTypes)
 	return err
+}
+
+func (a Actor) MaintainsPersonalFiles() bool {
+	return a.has("admin") || a.hasContour(HRContourDomain, ContourLevelLead)
 }
 
 func (s *Store) EnsurePersonalFiles(ctx context.Context, actor Actor, people []Colleague) (int, error) {

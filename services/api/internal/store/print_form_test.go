@@ -15,6 +15,7 @@ func TestPrintFormCatalogCoversSeededTypes(t *testing.T) {
 	codes := []string{
 		"входящий", "исходящий", "служебная_записка", "приказ", "распоряжение", "поручение", "протокол", "заявка", "договор",
 		"допсоглашение", "лна", "тз", "ткп", "счет", "акт",
+		"график_запуска", "распоряжение_о_начале", "приказ_о_начале", "приказ_об_изменении", "акт_проекта", "бддс", "заключение_фс",
 		"приказ_прием", "приказ_перевод", "приказ_отпуск", "приказ_командировка", "приказ_увольнение", "приказ_поощрение", "приказ_взыскание",
 		"трудовой_договор", "кадровое_допсоглашение", "соглашение_конфиденциальность", "стд_р", "воинский_учет", "расчетный_листок",
 		"согласие_пдн", "согласие_распространение_пдн", "лист_ознакомления_лна", "личное_дело",
@@ -278,5 +279,77 @@ func TestExactHRFormsHTMLAndDocx(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNPOGeneralBlanks(t *testing.T) {
+	letter := PrintFormFor("исходящий")
+	if letter.layout != "npo_letter" || !strings.Contains(letter.Source, "Шаблоны общего/") {
+		t.Fatalf("письмо: %+v", letter)
+	}
+	order := PrintFormFor("приказ")
+	if order.layout != "npo_order" {
+		t.Fatalf("приказ: %+v", order)
+	}
+	disp := PrintFormFor("распоряжение")
+	if disp.layout != "npo_disposition" || !strings.Contains(disp.Name, "34-17") {
+		t.Fatalf("распоряжение: %+v", disp)
+	}
+	doc := Document{
+		TypeCode: "исходящий",
+		Title:    "Назначение платежа",
+		Body:     "Прошу считать верным назначение платежа.",
+		ProtocolData: map[string]any{"picture": map[string]any{
+			"npo_date":      "2026-12-03",
+			"npo_addr_pos":  "Руководителю службы",
+			"npo_addr_org":  "Служба учёта",
+			"npo_addr_name": "Петровой Анне",
+			"npo_sign_pos":  "Директор",
+			"npo_sign_name": "Иванов И.И.",
+			"npo_exec_name": "Сидорова Мария",
+			"npo_exec_phone": "8(863)2037780",
+		}},
+		OrgSnapshot: &OrganizationProfile{ShortName: "ООО «Организация»"},
+	}
+	html, err := RenderPrintFormHTML(doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(html)
+	for _, part := range []string{"Форма 34-18", "Исх №", "03.12.2026", "Служба учёта", "Петровой Анне", "Иванов И.И.", "Сидорова Мария", "М.П."} {
+		if !strings.Contains(text, part) {
+			t.Fatalf("в письме нет %q", part)
+		}
+	}
+	doc.TypeCode = "приказ"
+	doc.Title = "Об утверждении ответственных лиц"
+	doc.Body = "Финансовому директору внести изменения."
+	doc.ProtocolData = map[string]any{"picture": map[string]any{
+		"npo_preamble": "В целях повышения уровня контроля",
+		"npo_control":  "Орлова Т.А.",
+		"npo_agreed":   "И.Б. Соколов",
+		"npo_sign_pos": "Директор",
+		"npo_sign_name": "А.Е. Новикова",
+	}}
+	html, err = RenderPrintFormHTML(doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(html)
+	for _, part := range []string{"ПРИКАЗ", "ПРИКАЗЫВАЮ", "Об утверждении ответственных лиц", "Орлова Т.А.", "Согласовано", "И.Б. Соколов", npoPlaceDefault} {
+		if !strings.Contains(text, part) {
+			t.Fatalf("в приказе нет %q", part)
+		}
+	}
+	doc.TypeCode = "распоряжение"
+	html, err = RenderPrintFormHTML(doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(html)
+	for _, part := range []string{"Форма 34-17", "РАСПОРЯЖЕНИЕ", "РАСПОРЯЖАЮСЬ"} {
+		if !strings.Contains(text, part) {
+			t.Fatalf("в распоряжении нет %q", part)
+		}
 	}
 }

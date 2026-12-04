@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MODA</title>
+  <title>СЭД</title>
   <style>
     :root {
       --bg: #ffffff;
@@ -57,7 +57,7 @@
     input:hover, select:hover, textarea:hover { border-color: var(--line-hover); }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); }
     textarea { height: auto; min-height: 84px; padding: 10px 12px; resize: vertical; line-height: 20px; }
-    label { display: block; margin: 12px 0 6px; font-size: 12px; font-weight: 500; line-height: 18px; color: var(--ink-70); }
+    label { display: block; margin: 0 0 10px; font-size: 12px; font-weight: 500; line-height: 18px; color: var(--ink-70); }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
     th { color: var(--muted); font-weight: 500; background: transparent; font-size: 12px; line-height: 18px; border-bottom: 1px solid var(--line-strong); }
@@ -80,7 +80,9 @@
     .reg-plus-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
     .reg-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
     .reg-actions input,
-    .reg-actions select { width: auto; flex: 1 1 200px; min-width: 160px; max-width: 280px; }
+    .reg-actions select { width: auto; flex: 1 1 160px; min-width: 140px; max-width: 240px; }
+    .reg-actions input[type="date"] { flex: 0 1 150px; min-width: 140px; }
+    .reg-actions .reg-author { flex: 1 1 220px; min-width: 180px; max-width: 280px; }
     .reg-actions button { flex: 0 0 auto; }
     h1, h2, h3 { color: var(--ink); letter-spacing: 0; font-weight: 700; }
     .content h2 { margin: 0 0 8px; font-size: 24px; line-height: 32px; }
@@ -152,7 +154,7 @@
     .userchip strong { font-size: 13px; font-weight: 600; }
     .userchip .muted { font-size: 11px; }
     .content { padding: 24px 32px 48px; width: 100%; min-width: 0; }
-    .panel { background: var(--panel); border: 1px solid var(--line); padding: 20px 22px; margin-bottom: 18px; border-radius: var(--radius-lg); width: 100%; min-width: 0; box-sizing: border-box; }
+    .panel { background: var(--panel); border: 1px solid var(--line); padding: 10px 20px; margin-bottom: 18px; border-radius: var(--radius-lg); width: 100%; min-width: 0; box-sizing: border-box; }
     #reg-table { width: 100%; min-width: 0; }
     .reg-table { width: 100%; table-layout: fixed; }
     .reg-table th, .reg-table td { overflow-wrap: anywhere; }
@@ -261,6 +263,7 @@
     .dir-ico, .dir-name, .dir-meta { align-self: center; }
     .dir-ico { width: 18px; text-align: center; color: #5c6170; flex: 0 0 auto; }
     .dir-row.now .dir-ico { color: var(--cta); }
+    .dir-ico.is-person { color: #1565c0; }
     .dir-name { font-weight: 650; min-width: 0; }
     .dir-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
     .step.текущий { border-left-color: var(--accent); background: rgba(51, 57, 241, 0.03); }
@@ -384,6 +387,12 @@
     .print-sheet.is-form .ps-title, .print-sheet.is-form .ps-body, .print-sheet.is-form .ps-addr, .print-sheet.is-form .ps-party, .print-sheet.is-form .ps-num, .print-sheet.is-form .ps-meta, .print-sheet.is-form .ps-exec, .print-sheet.is-form .ps-sign { font-size: 14pt; }
     .print-sheet.is-form .ps-addr, .print-sheet.is-form .ps-party { margin: 12pt 0 0 50%; }
     .print-sheet.is-form .ps-body { text-align: justify; text-indent: 1.25cm; min-height: 70pt; line-height: 1.15; }
+    .print-sheet.is-form.is-npo { font-size: 12pt; line-height: 1.2; }
+    .print-sheet.is-form.is-npo .ps-formcode { text-align: right; font-size: 11pt; margin: 0 0 8pt; }
+    .print-sheet.is-form.is-npo .ps-place { text-align: center; font-size: 11pt; margin: 6pt 0 8pt; }
+    .print-sheet.is-form.is-npo .ps-verb { text-align: center; font-weight: 700; margin: 10pt 0; }
+    .print-sheet.is-form.is-npo .ps-addr { margin-left: 46%; }
+    .print-sheet.is-form.is-npo .ps-preamble, .print-sheet.is-form.is-npo .ps-body { text-indent: 1.25cm; }
     .print-sheet.is-form .ps-sign { margin-top: 28pt; }
     .print-sheet.is-form .ps-sign span { min-width: 45mm; }
     .print-sheet.is-form .ps-table { font-size: 12pt; }
@@ -408,6 +417,16 @@
     .hier-tools input { width: min(360px, 100%); }
     .hier-legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
     .hier-legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-70); }
+    .hier-bands { flex: 1; min-height: 0; overflow: auto; padding: 0 2px 16px; }
+    .hier-band { margin: 0 0 16px; }
+    .hier-band-rule { height: 6px; border-radius: 6px; background: var(--band); margin: 0 0 10px; }
+    .hier-band-cards { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+    .hier-band .hier-card { position: static; width: 220px; height: auto; min-height: 76px; cursor: pointer; border-top: 4px solid var(--band); box-shadow: none; }
+    .hier-band .hier-card.is-mine { background: #eef4fc; }
+    .hier-band .hier-card.is-hit { box-shadow: none; background: #fff8e8; }
+    .dir-row.is-drop { background: #e7effc; }
+    .dept-find-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+    .dept-find-list button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 8px; cursor: pointer; color: var(--ink); }
     .hier-swatch { width: 14px; height: 14px; border-radius: 4px; background: #fff; border: 2px solid currentColor; box-sizing: border-box; }
     .hier-view { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); cursor: grab; touch-action: none; user-select: none; }
     .hier-view.is-panning { cursor: grabbing; }
@@ -500,6 +519,7 @@
     .tone-кб { --tone: #6d4ad6; --tone-bg: #f1ecfd; --tone-ink: #5536b8; }
     .tone-качество { --tone: #c43d6e; --tone-bg: #fdeef3; --tone-ink: #9d2d56; }
     .tone-кадры { --tone: #1d7a4e; --tone-bg: #e7f6ee; --tone-ink: #14643e; }
+    .tone-проекты { --tone: #3b6d8c; --tone-bg: #e7f1f7; --tone-ink: #24556f; }
     .type-fields button[class*="tone-"] { background: var(--tone-bg); border-color: var(--tone); }
     .type-fields button.active[class*="tone-"] { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
     .frequent-chip[class*="tone-"] { background: var(--tone-bg); border-color: var(--tone); color: var(--tone-ink); }
@@ -752,12 +772,78 @@
     #m-grid-box { overflow-x: auto; }
     #m-grid-box .cal-week { grid-template-columns: repeat(7, minmax(110px, 1fr)); }
     .perm-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .contour-person { margin-top: 4px; }
+    .contour-person h3 { margin: 0 0 2px; font-size: 16px; }
+    .contour-person .contour-meta { margin: 0 0 12px; }
+    .contour-block { margin-top: 12px; }
+    .contour-block h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+    .contour-rows { display: flex; flex-direction: column; gap: 4px; }
+    .contour-row { display: grid; grid-template-columns: 200px 220px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 32px; }
+    .contour-row select { height: 32px; margin: 0; }
     .perm-picker-slot { flex: 1 1 300px; max-width: 440px; }
     .perm-checks { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .perm-chip { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 12px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--ink-70); font-size: 13px; font-weight: 500; cursor: pointer; user-select: none; transition: all 0.14s ease; }
     .perm-chip:hover { border-color: var(--line-hover); color: var(--ink); }
     .perm-chip input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
     .perm-chip.is-on { border-color: rgba(51, 57, 241, 0.28); background: rgba(51, 57, 241, 0.08); color: var(--accent); }
+    .route-desk { position: relative; display: flex; gap: 20px; align-items: flex-start; overflow: visible; }
+    .route-canvas { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .route-stage { position: relative; display: flex; flex-direction: column; gap: 10px; background: #f3f4f7; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 14px; }
+    .route-stage-head { display: flex; align-items: center; gap: 10px; min-height: 36px; padding-right: 132px; }
+    .route-stage-no { width: 36px; height: 36px; margin: 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
+    .route-stage-drop { position: absolute; top: 12px; right: 12px; z-index: 2; height: 28px; padding: 0 10px; font-size: 12px; }
+    .route-zones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .route-zone { position: relative; min-height: 112px; display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; padding: 34px 10px 10px; background: transparent; border: none; border-radius: 12px; }
+    .route-zone::before { content: attr(data-label); position: absolute; top: 8px; left: 12px; font-size: 11px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: #8b909e; }
+    .route-zone.is-over { background: rgba(51, 57, 241, 0.05); }
+    .route-add { width: 200px; height: 115px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px dashed #c5cad3; border-radius: 14px; cursor: pointer; }
+    .route-add .nf { margin: 0; font-size: 22px; color: #8b909e; }
+    .route-add.is-ghost { display: block; height: auto; background: rgba(255, 255, 255, .55); overflow: hidden; opacity: .72; }
+    .route-add.is-ghost .route-cube-title { height: 36px; line-height: 36px; }
+    .route-cube { position: relative; width: 200px; background: #fff; border: 1px solid #e3e5eb; border-radius: 14px; overflow: hidden; cursor: grab; box-shadow: 0 1px 2px rgba(20, 21, 31, .05); }
+    .route-cube-del { position: absolute; top: 10px; right: 6px; z-index: 2; width: 22px; height: 22px; margin: 0; padding: 0; border: none; border-radius: 6px; background: rgba(255, 255, 255, .92); color: #5c6170; font-size: 16px; line-height: 20px; cursor: pointer; }
+    .route-zone.is-over .route-add { border-color: var(--accent); }
+    .route-cube.is-on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(51, 57, 241, .16); }
+    .route-cube-bar { height: 7px; }
+    .route-cube-body { display: flex; flex-direction: column; gap: 4px; padding: 10px 28px 12px 12px; }
+    .route-cube-type { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+    .route-cube-title { border: none; background: transparent; padding: 0; width: 100%; font: 650 14px/1.3 inherit; color: var(--ink); }
+    .route-cube-meta { font-size: 12px; color: var(--ink-70); }
+    .route-face { font-size: 12px; line-height: 1.35; }
+    .route-float { position: absolute; z-index: 30; width: 292px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 10px 28px rgba(20, 21, 31, .12); }
+    .route-float label { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--ink-70); white-space: nowrap; }
+    .route-float input, .route-float select { height: 26px; width: 100%; margin: 0; padding: 0 6px; font-size: 12px; }
+    .route-float .route-spawn { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+    .route-float .route-spawn-row { display: grid; grid-template-columns: 1fr 1fr 28px; gap: 4px; }
+    .route-links { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 28; }
+    .type-action { --type-label: 148px; --type-gap: 12px; position: relative; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 28px 10px 16px; background: #fff; overflow: hidden; }
+    .type-action-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }
+    .type-action-caption { margin: 0; font-size: 14px; font-weight: 700; line-height: 20px; }
+    .type-action-del { position: absolute; top: 6px; right: 6px; z-index: 2; width: 22px; height: 22px; margin: 0; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--danger); font-size: 18px; line-height: 20px; cursor: pointer; }
+    .type-action-del:hover { background: #fdf1ef; }
+    .type-action .row { margin: 0; }
+    #pd-body > label,
+    .type-action label { display: grid; grid-template-columns: var(--type-label, 148px) minmax(0, 30%); align-items: center; column-gap: var(--type-gap, 12px); margin: 0; }
+    #pd-body > label input,
+    #pd-body > label select,
+    .type-action input,
+    .type-action select { width: 100%; min-width: 0; box-sizing: border-box; }
+    .type-action input[type="checkbox"] { width: 16px; height: 16px; padding: 0; justify-self: start; }
+    .type-action .type-logic { margin: 0 0 0 calc(var(--type-label) + var(--type-gap)); }
+    .type-actions { display: flex; flex-direction: column; gap: 8px; }
+    .route-new-type, .route-type-box { display: flex; flex-direction: column; gap: 6px; }
+    .route-new-type label, .route-type-box label { margin: 0; }
+    .route-type-box .row { margin: 0; }
+    .route-legend { width: 232px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+    .route-legend-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .route-legend-actions { display: flex; gap: 6px; margin-left: auto; }
+    .route-legend-head button { height: 28px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+    .route-legend-title { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8b909e; }
+    .route-swatch { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; min-height: 36px; text-align: left; padding: 7px 10px; background: #fff; color: var(--ink); cursor: grab; }
+    .route-swatch i { width: 14px; height: 14px; border-radius: 4px; display: block; flex: none; }
+    .route-swatch.is-on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(51, 57, 241, .16); }
+    .route-check { position: absolute; left: 14px; top: 52px; z-index: 5; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 20px rgba(20, 21, 31, .08); }
+    .route-trash { margin-top: 12px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; color: var(--ink-70); text-align: center; }
     .perm-toggle { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
     .perm-toggle.is-on { border-color: rgba(51, 57, 241, 0.28); background: rgba(51, 57, 241, 0.12); color: var(--accent); font-weight: 600; }
     .kpi.filter-active { border-color: var(--accent); background: var(--accent-soft); }
@@ -777,8 +863,8 @@
   <p id="error" class="error" hidden></p>
 
   <section id="gate">
-    <div class="brand"><img class="logo" src="/moda-star.svg?v=2" alt=""><div><strong>MODA</strong><div class="muted">Доступ нескольких сторон к одному документу</div></div></div>
-    <h1>Электронный<br>документооборот<br><span>MODA</span></h1>
+    <div class="brand"><img class="logo" src="/moda-star.svg?v=2" alt=""><div><strong>СЭД</strong><div class="muted">Система электронного документооборота</div></div></div>
+    <h1>Электронный<br>документооборот<br><span>СЭД</span></h1>
     <p class="banner">Администратор и менеджер входят по логину. Остальные сотрудники выбираются из кадровой структуры.</p>
     <form id="login-form" class="row" style="max-width:680px">
       <input id="login-user" autocomplete="username" placeholder="Логин" style="width:200px">
@@ -794,8 +880,8 @@
       <div class="brand">
         <img class="logo" src="/moda-star.svg?v=2" alt="">
         <div class="brand-text">
-          <strong>MODA</strong>
-          <div class="muted">Система документооборота</div>
+          <strong>СЭД</strong>
+          <div class="muted">Система электронного документооборота</div>
         </div>
         <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-expanded="true" title="Свернуть панель">
           <span class="nf" aria-hidden="true">&#xf053;</span>
@@ -826,6 +912,7 @@
       <button class="nav-btn" data-path="/domains/кб"><span><span class="nf">&#xf0ad;</span>Конструкторское бюро</span></button>
       <button class="nav-btn" data-path="/domains/качество"><span><span class="nf">&#xf058;</span>Служба качества</span></button>
       <button class="nav-btn" data-path="/domains/кадры"><span><span class="nf">&#xf0c0;</span>Кадры</span></button>
+      <button class="nav-btn" data-path="/domains/проекты"><span><span class="nf">&#xf0cb;</span>Проекты</span></button>
       <button class="nav-btn" data-path="/hr/structure" id="nav-hierarchy" hidden><span><span class="nf">&#xf0e8;</span>Структура</span></button>
 
       <div class="nav-group">Процессы</div>
@@ -927,6 +1014,7 @@
           <option value="производство">Производство</option>
           <option value="кб">Конструкторское бюро</option>
           <option value="качество">Служба качества</option>
+          <option value="проекты">Проекты</option>
         </select>
         <select id="lp-status">
           <option value="!rejected">Без отклонённых</option>
@@ -1012,6 +1100,7 @@
           <option value="кб">Конструкторское бюро</option>
           <option value="качество">Служба качества</option>
           <option value="кадры">Кадры</option>
+          <option value="проекты">Проекты</option>
         </select>
 
         <label>Заголовок *</label>
@@ -1050,7 +1139,7 @@
 
         <div id="wrap-contract" hidden>
           <label style="display:flex; gap:8px; align-items:center; font-weight:normal;">
-            <input type="checkbox" id="f-cust-contract" style="width:auto;"> Договор с заказчиком (создаст заказ в 1С при подписании)
+            <input type="checkbox" id="f-cust-contract" style="width:auto;"> Договор с заказчиком
           </label>
         </div>
 
@@ -1096,7 +1185,8 @@
       { code: "производство", label: "Производство" },
       { code: "кб", label: "Конструкторское бюро" },
       { code: "качество", label: "Служба качества" },
-      { code: "кадры", label: "Кадры" }
+      { code: "кадры", label: "Кадры" },
+      { code: "проекты", label: "Проекты" }
     ];
     const contourLevelDefs = [
       { code: "view", label: "Просмотр", hint: "Реестр контура без открытия чужих карточек" },
@@ -1122,11 +1212,10 @@
     }
     function formLabel(status) {
       if (status === "ready") return "Форма есть";
-      if (status === "external") return "Форма в 1С";
-      return "Формы нет";
+      return "";
     }
     function seesFormStatus() {
-      return (profileData?.user?.roles || []).includes("admin");
+      return false;
     }
     function toneClass(domain) {
       return contourDefs.some((c) => c.code === domain) ? ("tone-" + domain) : "tone-общий";
@@ -1147,7 +1236,7 @@
       return `<span class="form-pill ${toneClass(code)}">${esc(contourLabelMap[code] || code)}</span>`;
     }
     function formStatusLegend() {
-      return `<span class="form-pill form-ready">Форма есть</span><span class="form-pill form-external">Форма в 1С</span><span class="form-pill form-absent">Формы нет</span>`;
+      return `<span class="form-pill form-ready">Форма есть</span>`;
     }
     function contourLegend() {
       return contourDefs.map((c) => contourPill(c.code)).join("");
@@ -1183,7 +1272,8 @@
       "табель", "график_сменности", "книга_трудовых_книжек", "журнал_трудовых_договоров",
       "инструкция_от", "соут", "журнал_инструктажей", "медосмотр", "несчастный_случай"
     ]);
-    const moneyTypes = new Set(["договор", "допсоглашение", "спецификация", "протокол_разногласий", "счет", "акт", "ткп", "заявка"]);
+    const moneyTypes = new Set(["договор", "допсоглашение", "спецификация", "протокол_разногласий", "счет", "акт", "ткп", "заявка", "бддс"]);
+    const projectTypeCodes = new Set(["график_запуска", "распоряжение_о_начале", "приказ_о_начале", "приказ_об_изменении", "акт_проекта", "бддс", "заключение_фс"]);
     const periodTypes = new Set([
       "заявление_отпуск", "заявление_отгул_выходной", "заявление_отгул_без_сохранения", "заявление_увольнение",
       "приказ_отпуск", "приказ_командировка", "приказ_отгул_выходной", "приказ_отгул_без_сохранения"
@@ -1252,9 +1342,105 @@
         hasCreatePeopleFields
       };
     }
+    function mountProjectChecklist(host, doc) {
+      const cardId = doc?.protocol_data?.picture?.project_card_id;
+      if (!host || !cardId) return;
+      const box = document.createElement("div");
+      box.className = "card-kv wide";
+      box.innerHTML = `<span class="k">Чек-лист проекта</span><div class="muted">Загрузка пунктов…</div>`;
+      host.append(box);
+      api("/v1/project-cards/" + cardId).then((card) => {
+        const list = document.createElement("div");
+        const paint = (items) => {
+          list.replaceChildren();
+          for (const phase of ["start", "finish"]) {
+            const rows = (items || []).filter((item) => item.phase === phase);
+            if (!rows.length) continue;
+            const head = document.createElement("div");
+            head.style.margin = "8px 0 4px";
+            head.textContent = phase === "start" ? "Защита начала" : "Защита завершения";
+            list.append(head);
+            for (const item of rows) {
+              const label = document.createElement("label");
+              label.style.display = "block";
+              const input = document.createElement("input");
+              input.type = "checkbox";
+              input.checked = !!item.done;
+              input.addEventListener("change", async () => {
+                input.disabled = true;
+                try {
+                  const next = await api("/v1/project-cards/" + cardId + "/checklist", "PATCH", { code: item.code, done: input.checked });
+                  paint(next.checklist);
+                } catch (e) {
+                  input.checked = !input.checked;
+                  showError(e.message);
+                } finally {
+                  input.disabled = false;
+                }
+              });
+              label.append(input, document.createTextNode(" " + item.position + ". " + item.title));
+              list.append(label);
+            }
+          }
+        };
+        paint(card.checklist);
+        box.querySelector("div")?.replaceWith(list);
+      }).catch((e) => {
+        box.querySelector("div").textContent = e.message;
+      });
+    }
+    function pictureLines(doc) {
+      const pic = doc?.protocol_data?.picture;
+      if (!pic || typeof pic !== "object") return [];
+      const lines = [];
+      const put = (label, value) => {
+        if (value) lines.push([label, String(value)]);
+      };
+      put("Гриф", pic.access_label);
+      put("Тема записки", pic.memo_theme);
+      put("Карточка проекта", pic.project_card_title);
+      put("Премируемые", pic.bonus_people);
+      put("Дополнительный блок", pic.band_c);
+      if (pic.has_funding) put("Финансирование", "да");
+      if (pic.in_portfolio) put("Портфель", "да");
+      if (pic.has_reserve) put("Резерв", "да");
+      if (pic.budget_changed) put("Бюджет меняется", "да");
+      if (pic.is_miniproject) put("Минипроект", "да");
+      if (pic.typical_agreement) put("Соглашение", "индивидуальное к типовому");
+      const flags = [
+        pic.act_quality ? "качество" : "",
+        pic.act_production ? "производство" : "",
+        pic.act_sales ? "продажи" : "",
+        pic.act_psd ? "ПСД" : ""
+      ].filter(Boolean);
+      if (flags.length) put("Флаги акта", flags.join(", "));
+      if (Array.isArray(pic.web_accounts) && pic.web_accounts.length) put("Учётные записи", pic.web_accounts.join(", "));
+      const npoLabels = {
+        npo_date: "Дата бланка",
+        npo_place: "Место составления",
+        npo_preamble: "Преамбула",
+        npo_addr_pos: "Должность адресата",
+        npo_addr_org: "Организация адресата",
+        npo_addr_name: "ФИО адресата",
+        npo_responsible: "Ответственный",
+        npo_control: "Контроль за исполнением",
+        npo_effective: "Вступление в силу",
+        npo_sign_pos: "Должность подписанта",
+        npo_sign_name: "ФИО подписанта",
+        npo_sign2_pos: "Должность второго подписанта",
+        npo_sign2_name: "ФИО второго подписанта",
+        npo_agreed: "Согласовано",
+        npo_exec_pos: "Должность исполнителя",
+        npo_exec_name: "ФИО исполнителя",
+        npo_exec_phone: "Телефон исполнителя"
+      };
+      for (const [key, label] of Object.entries(npoLabels)) put(label, pic[key]);
+      return lines;
+    }
     function contoursOfType(type) {
       if (!type) return ["общий"];
       if (type.stream_kind === "личный_состав" || hrContourTypeCodes.has(type.code)) return ["кадры"];
+      if (projectTypeCodes.has(type.code)) return ["проекты"];
       const domains = [...new Set(subtypesList.filter((s) => s.type_code === type.code).map((s) => s.business_domain || "общий"))];
       return domains.length ? domains : ["общий"];
     }
@@ -1270,6 +1456,7 @@
       if (roles.includes("admin")) return true;
       const type = (profileData?.document_types || []).find((item) => item.code === code);
       if (!type || !type.can_create) return false;
+      if (projectTypeCodes.has(code)) return dom === "проекты";
       if (isHRRequestType(code)) return dom === "кадры";
       if (type.stream_kind === "личный_состав" || hrContourTypeCodes.has(code) || dom === "кадры") {
         return dom === "кадры" && hasContour("кадры", "lead");
@@ -2140,7 +2327,7 @@
       applyRoleNav();
       initCreateFormOptions();
       await refreshSummary();
-      await refreshNotes();
+      refreshNotes();
 
       document.querySelector("#gate").hidden = true;
       document.querySelector("#app").hidden = false;
@@ -2213,558 +2400,122 @@
       return renderHome();
     }
 
-    const hierarchyRanks = [
-      { color: "#3b1d4a", label: "Председатель совета директоров" },
-      { color: "#1e3a8a", label: "Директора и заместители" },
-      { color: "#0f6e6e", label: "Руководители служб" },
-      { color: "#1d7a3a", label: "Начальники отделов" },
-      { color: "#8a5a12", label: "Руководители групп" },
-      { color: "#5c4d7a", label: "Сотрудники" }
-    ];
-    let hierarchyExpanded = null;
-    const HIER_GAME_KEY = "sed.hier.game";
-    function loadHierarchyGame() {
-      try {
-        const data = JSON.parse(localStorage.getItem(HIER_GAME_KEY) || "");
-        return {
-          reports: data && data.reports && typeof data.reports === "object" ? data.reports : {},
-          rejected: Array.isArray(data && data.rejected) ? data.rejected : [],
-          skipped: Array.isArray(data && data.skipped) ? data.skipped : []
-        };
-      } catch (_) {
-        return { reports: {}, rejected: [], skipped: [] };
+    function rebuildDepartmentTree(map) {
+      for (const code of map.depts.keys()) map.children.set(code, []);
+      const roots = [];
+      for (const dept of map.depts.values()) {
+        if (dept.parent && map.depts.has(dept.parent) && dept.parent !== dept.code) map.children.get(dept.parent).push(dept);
+        else roots.push(dept);
       }
-    }
-    function saveHierarchyGame(data) {
-      localStorage.setItem(HIER_GAME_KEY, JSON.stringify(data));
-    }
-    function positionRank(position) {
-      const name = (position || "").toLowerCase();
-      if (/председатель/.test(name)) return 100;
-      if (/заместитель директора|директор по/.test(name)) return 80;
-      if (/(^| )директор($| )/.test(name)) return 90;
-      if (/начальник (службы|производства|управления)/.test(name)) return 70;
-      if (/начальник отдела|руководитель отдела|начальник цеха|начальник склада|начальник службы/.test(name)) return 60;
-      if (/начальник сектора|руководитель сектор|начальник участка|руководитель проект/.test(name)) return 50;
-      if (/начальник|руководитель|заведующ/.test(name)) return 40;
-      return 0;
+      for (const list of map.children.values()) list.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+      roots.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+      map.roots = roots;
     }
 
-    function hierarchyParentId(person, byId, amuralId, megId, ilchenkoId, dontsovaId) {
-      if (!person || person.user_id === amuralId) return "";
-      if (ilchenkoId && person.user_id === ilchenkoId && megId) return megId;
-      if (person.manager_id && byId.has(person.manager_id) && person.manager_id !== person.user_id) return person.manager_id;
-      const pos = (person.position || "").toLowerCase();
-      const rank = (value) => {
-        const name = (value || "").toLowerCase();
-        if (/председатель/.test(name)) return 100;
-        if (/заместитель директора|директор по/.test(name)) return 80;
-        if (/(^| )директор($| )/.test(name)) return 90;
-        if (/начальник (службы|производства|управления)/.test(name)) return 70;
-        if (/начальник отдела|руководитель отдела|начальник цеха|начальник склада|начальник службы/.test(name)) return 60;
-        if (/начальник сектора|руководитель сектор|начальник участка|руководитель проект/.test(name)) return 50;
-        if (/начальник|руководитель|заведующ/.test(name)) return 40;
-        return 0;
-      };
-      const top = rank(pos) >= 80 && !/председатель/.test(pos) && !/помощник/.test(pos);
-      if (top && amuralId) return amuralId;
-      const dept = (person.department_name || "").trim();
-      if (dept) {
-        let head = null;
-        let headScore = rank(pos);
-        for (const candidate of byId.values()) {
-          if (candidate.user_id === person.user_id) continue;
-          if ((candidate.department_name || "").trim() !== dept) continue;
-          const score = rank(candidate.position);
-          if (score > headScore) {
-            head = candidate;
-            headScore = score;
-          }
-        }
-        if (head) return head.user_id;
+    function departmentReportsTo(map, code, ancestor) {
+      const seen = new Set();
+      let cursor = code;
+      while (cursor && !seen.has(cursor)) {
+        if (cursor === ancestor) return true;
+        seen.add(cursor);
+        cursor = map.depts.get(cursor)?.parent || "";
       }
-      const deptLow = dept.toLowerCase();
-      const rules = [
-        [/качеств/, /заместитель директора по качеству/],
-        [/производ|цех|заготов|свар|монтаж|сборк|слесар|токар|маляр|чпу|ремонт оборудования/, /заместитель директора по производству/],
-        [/продаж|коммер|дилер|клиент/, /коммерческий директор/],
-        [/финанс|бух/, /финансовый директор/],
-        [/экономическ(ой|ая) безопасност|ревизион/, /экономической безопасности/],
-        [/техническ|информацион|конструктор|метролог|лаборатор|научн/, /технический директор|научной работе/],
-        [/логист|склад|транспорт/, /коммерческий директор/]
-      ];
-      for (const [deptRe, posRe] of rules) {
-        if (!deptRe.test(deptLow)) continue;
-        for (const candidate of byId.values()) {
-          if (posRe.test((candidate.position || "").toLowerCase())) return candidate.user_id;
-        }
-      }
-      return dontsovaId || amuralId || "";
+      return false;
     }
 
-    function buildHierarchy(people) {
-      const list = people.filter((p) => p.user_id !== "admin" && p.user_id !== "manger" && p.department_name !== "Администрирование");
-      const byId = new Map(list.map((p) => [p.user_id, { ...p, children: [], parentId: "" }]));
-      const amural = list.find((p) => /председатель совета директоров/i.test(p.position || ""));
-      const meg = list.find((p) => /мегрелишвили/i.test(p.full_name || ""));
-      const ilchenko = list.find((p) => /ильченко/i.test(p.full_name || ""));
-      const dontsova = list.find((p) => (p.position || "") === "Директор" && /руководство/i.test(p.department_name || ""));
-      const amuralId = amural?.user_id || "";
-      for (const person of byId.values()) {
-        const parentId = hierarchyParentId(person, byId, amuralId, meg?.user_id || "", ilchenko?.user_id || "", dontsova?.user_id || "");
-        if (!parentId || parentId === person.user_id || !byId.has(parentId)) continue;
-        let cursor = parentId;
-        let cycle = false;
-        const seen = new Set([person.user_id]);
-        while (cursor) {
-          if (seen.has(cursor)) { cycle = true; break; }
-          seen.add(cursor);
-          cursor = byId.get(cursor)?.parentId || "";
-        }
-        if (cycle) continue;
-        person.parentId = parentId;
+    function buildOrgDepartmentMap(units, members, mineUserId, mineName, links) {
+      const depts = new Map();
+      for (const unit of units || []) {
+        if (!unit.id || !unit.name) continue;
+        depts.set(unit.id, {
+          code: unit.id,
+          name: unit.name,
+          parent: unit.parent_id && unit.parent_id !== unit.id ? unit.parent_id : "",
+          head: unit.head_fio || "",
+          people: [],
+          manualParent: ""
+        });
       }
-      const game = loadHierarchyGame();
-      const beforeGame = new Map();
-      for (const person of byId.values()) {
-        const chosen = game.reports[person.user_id];
-        if (!chosen || chosen === person.user_id || !byId.has(chosen)) continue;
-        beforeGame.set(person.user_id, person.parentId);
-        person.parentId = chosen;
+      const nameKey = (value) => (value || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+      const wantedName = nameKey(mineName);
+      let mineCode = "";
+      let mineByName = "";
+      for (const member of members || []) {
+        const dept = depts.get(member.unit_id);
+        if (!dept) continue;
+        dept.people.push({ user_id: member.user_id || "", full_name: member.fio || "", position: member.position || "" });
+        if (mineUserId && member.user_id === mineUserId) mineCode = member.unit_id;
+        else if (!mineByName && wantedName && nameKey(member.fio) === wantedName) mineByName = member.unit_id;
       }
-      for (const person of byId.values()) {
-        const seen = new Set();
-        let cursor = person.user_id;
-        while (cursor) {
-          if (seen.has(cursor)) {
-            if (beforeGame.has(person.user_id)) person.parentId = beforeGame.get(person.user_id);
-            break;
-          }
-          seen.add(cursor);
-          cursor = byId.get(cursor)?.parentId || "";
-        }
+      if (!mineCode) mineCode = mineByName;
+      for (const dept of depts.values()) {
+        if (dept.parent && !depts.has(dept.parent)) dept.parent = "";
       }
-      for (const person of byId.values()) {
-        if (person.parentId || person.user_id === amuralId) continue;
-        const fallback = dontsova?.user_id && dontsova.user_id !== person.user_id ? dontsova.user_id : amuralId;
-        if (!fallback || fallback === person.user_id) continue;
-        person.parentId = fallback;
+      for (const link of links || []) {
+        const dept = depts.get(link.department_code);
+        if (!dept || !link.parent_code || !depts.has(link.parent_code) || link.parent_code === dept.code) continue;
+        dept.manualParent = link.parent_code;
       }
-      for (const person of byId.values()) {
-        if (!person.parentId) continue;
-        const parent = byId.get(person.parentId);
-        if (parent) parent.children.push(person);
-      }
-      for (const person of byId.values()) {
-        person.children.sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "ru"));
-      }
-      const root = byId.get(amuralId) || [...byId.values()].find((p) => !p.parentId);
-      return { root, byId, ilchenkoId: ilchenko?.user_id || "" };
+      const map = { depts, children: new Map(), roots: [], mineCode };
+      rebuildDepartmentTree(map);
+      return map;
     }
 
     async function renderHierarchyPage() {
       const rootEl = document.querySelector("#view-root");
-      let hired = [];
+      const me = profileData?.user || {};
+      const canArrange = (me.roles || []).includes("admin") || hasContour("кадры", "lead");
+      const canViewAll = (me.roles || []).includes("admin");
+      let org = { units: [], members: [] };
+      let links = [];
       try {
-        const page = await api("/v1/hr/people");
-        hired = (page.items || []).map((p) => ({
-          user_id: p.user_id,
-          full_name: p.full_name,
-          position: p.position,
-          department_code: p.department_code,
-          department_name: p.department_name,
-          manager_id: p.manager_id,
-          organization_code: profileData?.user?.organization_code || ""
-        }));
-      } catch (_) { hired = []; }
-      const people = directoryList.concat(hired).filter((p) => (p.organization_code || profileData?.user?.organization_code) === (profileData?.user?.organization_code || p.organization_code));
-      const { root, byId, ilchenkoId } = buildHierarchy(people);
-      if (!hierarchyExpanded) hierarchyExpanded = new Set(root ? [root.user_id] : []);
-      const canAppoint = (profileData?.user?.roles || []).includes("admin") || hasContour("кадры", "lead");
+        const [orgRes, linkRes] = await Promise.all([
+          api("/v1/org-map"),
+          api("/v1/department-links").catch(() => ({ items: [] }))
+        ]);
+        org = orgRes || org;
+        links = (linkRes && linkRes.items) || [];
+      } catch (_) {}
+      const map = buildOrgDepartmentMap(org.units || [], org.members || [], me.user_id || "", me.full_name || "", links);
       rootEl.innerHTML = `
-        <div class="hier-page">
+        <div>
           <h1 class="page-title">Структура компании</h1>
-          <p class="page-lead muted">Поле можно двигать мышью и масштабировать колесом. Цвет только на обводке: чем выше должность, тем темнее линия. Карточку сотрудника перетащите на руководителя его отдела.</p>
-          <div class="hier-legend">${hierarchyRanks.map((r) => `<span><i class="hier-swatch" style="color:${r.color}"></i>${esc(r.label)}</span>`).join("")}</div>
+          <p class="page-lead muted">Дерево подразделений, как в профиле. Нажмите отдел, чтобы свернуть или развернуть ветку.${canViewAll ? " Администратор открывает любой отдел и видит его сотрудников." : ""}${canArrange ? " Перетащите отдел на отдел, чтобы записать отдельную связь: место отдела в дереве не изменится." : ""}</p>
           <div class="hier-tools">
-            <input id="hier-q" type="search" placeholder="Найти сотрудника" autocomplete="off">
-            ${canAppoint ? `<span class="muted">Нового сотрудника заводят приказом о приёме. Перенос карточки на руководителя создаёт приказ о переводе и дополнительное соглашение.</span>` : ""}
+            <input id="hier-q" type="search" placeholder="Найти отдел" autocomplete="off">
           </div>
-          <div class="hier-game" id="hier-game"></div>
-          <div class="hier-view" id="hier-view"></div>
+          <div class="dept-find-list" id="hier-find"></div>
+          <div id="hier-map"></div>
         </div>`;
-      const view = rootEl.querySelector("#hier-view");
-      const queryBox = rootEl.querySelector("#hier-q");
-      const cam = { x: 48, y: 36, scale: 1 };
-      const cardW = 248;
-      const cardH = 92;
-      const gapX = 56;
-      const gapY = 96;
-      let lastQuery = "";
-      const rankOf = (depth) => hierarchyRanks[Math.min(depth, hierarchyRanks.length - 1)];
-      const depthOf = (person) => {
-        let depth = 0;
-        let cursor = person.parentId;
-        while (cursor) {
-          depth += 1;
-          cursor = byId.get(cursor)?.parentId || "";
-          if (depth > 30) break;
-        }
-        return depth;
-      };
-      const paint = () => {
-        const query = (queryBox.value || "").trim().toLowerCase();
-        if (query !== lastQuery) {
-          lastQuery = query;
-          if (query) {
-            for (const person of byId.values()) {
-              const hay = (person.full_name + " " + person.position + " " + person.department_name).toLowerCase();
-              if (!hay.includes(query)) continue;
-              let cursor = person.parentId;
-              while (cursor) {
-                hierarchyExpanded.add(cursor);
-                cursor = byId.get(cursor)?.parentId || "";
-              }
-            }
-          }
-        }
-        const rowCols = (count) => Math.min(4, count);
-        const isOpen = (person) => hierarchyExpanded.has(person.user_id) && person.children.length > 0;
-        const measure = (person) => {
-          if (!isOpen(person)) {
-            person.boxW = cardW;
-            person.boxH = cardH;
-            return;
-          }
-          person.children.forEach(measure);
-          const cols = rowCols(person.children.length);
-          let width = cardW;
-          let height = cardH;
-          for (let i = 0; i < person.children.length; i += cols) {
-            const row = person.children.slice(i, i + cols);
-            const rowW = row.reduce((sum, child) => sum + child.boxW, 0) + (row.length - 1) * gapX;
-            const rowH = row.reduce((max, child) => Math.max(max, child.boxH), 0);
-            width = Math.max(width, rowW);
-            height += gapY + rowH;
-          }
-          person.boxW = width;
-          person.boxH = height;
-        };
-        const place = (person, left, top) => {
-          person.y = top;
-          person.x = left + Math.max(0, (person.boxW - cardW) / 2);
-          if (!isOpen(person)) return;
-          const cols = rowCols(person.children.length);
-          let y = top + cardH + gapY;
-          for (let i = 0; i < person.children.length; i += cols) {
-            const row = person.children.slice(i, i + cols);
-            const rowW = row.reduce((sum, child) => sum + child.boxW, 0) + (row.length - 1) * gapX;
-            let x = left + Math.max(0, (person.boxW - rowW) / 2);
-            let rowH = 0;
-            for (const child of row) {
-              place(child, x, y);
-              x += child.boxW + gapX;
-              rowH = Math.max(rowH, child.boxH);
-            }
-            y += rowH + gapY;
-          }
-        };
-        if (root) {
-          measure(root);
-          place(root, 0, 24);
-        }
-        const visible = [];
-        const walk = (person) => {
-          visible.push(person);
-          if (hierarchyExpanded.has(person.user_id)) person.children.forEach(walk);
-        };
-        if (root) walk(root);
-        const minX = visible.reduce((min, person) => Math.min(min, person.x), 0);
-        if (minX < 40) visible.forEach((person) => { person.x += 40 - minX; });
-        let maxX = cardW;
-        let maxY = cardH;
-        for (const person of visible) {
-          maxX = Math.max(maxX, person.x + cardW + 80);
-          maxY = Math.max(maxY, person.y + cardH + 80);
-        }
-        const lines = [];
-        for (const person of visible) {
-          if (!hierarchyExpanded.has(person.user_id)) continue;
-          const x1 = person.x + cardW / 2;
-          const y1 = person.y + cardH;
-          for (const child of person.children) {
-            const x2 = child.x + cardW / 2;
-            const y2 = child.y;
-            const mid = (y1 + y2) / 2;
-            lines.push(`M ${x1} ${y1} V ${mid} H ${x2} V ${y2}`);
-          }
-        }
-        view.innerHTML = `<div class="hier-world" id="hier-world" style="width:${maxX}px;height:${maxY}px;transform:translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})">
-          <svg class="hier-lines" width="${maxX}" height="${maxY}"><path d="${lines.join(" ")}" fill="none" stroke="#c5cad3" stroke-width="2"/></svg>
-          ${visible.map((person) => {
-            const color = rankOf(depthOf(person));
-            const hit = query && (person.full_name + " " + person.position).toLowerCase().includes(query);
-            const position = person.user_id === ilchenkoId ? "Помощник и заместитель" : (person.position || "");
-            const count = person.children.length ? " · " + person.children.length : "";
-            return `<button type="button" class="hier-card${hit ? " is-hit" : ""}" draggable="${canAppoint ? "true" : "false"}" data-id="${esc(person.user_id)}" style="left:${person.x}px;top:${person.y}px;border-color:${color.color}"><strong>${esc(person.full_name)}</strong><em>${esc(position)}</em><small>${esc(person.department_name || "")}${count}</small></button>`;
-          }).join("")}
-        </div>`;
-        const world = view.querySelector("#hier-world");
-        view.querySelectorAll(".hier-card").forEach((card) => {
-          card.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            if (card.dataset.dragged === "1") {
-              card.dataset.dragged = "";
-              return;
-            }
-            const id = card.dataset.id;
-            if (hierarchyExpanded.has(id)) hierarchyExpanded.delete(id);
-            else hierarchyExpanded.add(id);
-            paint();
-          });
-          if (!canAppoint) return;
-          card.addEventListener("dragstart", (ev) => {
-            card.dataset.dragged = "1";
-            ev.dataTransfer.setData("text/plain", card.dataset.id);
-            ev.dataTransfer.effectAllowed = "move";
-          });
-          card.addEventListener("dragover", (ev) => {
-            ev.preventDefault();
-            card.classList.add("is-drop");
-          });
-          card.addEventListener("dragleave", () => card.classList.remove("is-drop"));
-          card.addEventListener("drop", (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            card.classList.remove("is-drop");
-            appointByDrop(ev.dataTransfer.getData("text/plain"), card.dataset.id).catch((err) => showError(err.message));
-          });
-        });
-        if (query) {
-          const hit = view.querySelector(".is-hit");
-          if (hit) {
-            cam.x = view.clientWidth / 2 - (hit.offsetLeft + cardW / 2) * cam.scale;
-            cam.y = view.clientHeight / 2 - (hit.offsetTop + cardH / 2) * cam.scale;
-            world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`;
-          }
-        }
-      };
-      let panning = null;
-      view.addEventListener("pointerdown", (ev) => {
-        if (ev.target.closest(".hier-card")) return;
-        ev.preventDefault();
-        panning = { x: ev.clientX, y: ev.clientY, ox: cam.x, oy: cam.y };
-        view.classList.add("is-panning");
-        view.setPointerCapture(ev.pointerId);
-      });
-      view.addEventListener("selectstart", (ev) => ev.preventDefault());
-      view.addEventListener("pointermove", (ev) => {
-        if (!panning) return;
-        cam.x = panning.ox + ev.clientX - panning.x;
-        cam.y = panning.oy + ev.clientY - panning.y;
-        const world = view.querySelector("#hier-world");
-        if (world) world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`;
-      });
-      const endPan = () => {
-        panning = null;
-        view.classList.remove("is-panning");
-      };
-      view.addEventListener("pointerup", endPan);
-      view.addEventListener("pointercancel", endPan);
-      view.addEventListener("wheel", (ev) => {
-        ev.preventDefault();
-        const next = Math.min(1.5, Math.max(0.4, cam.scale * (ev.deltaY < 0 ? 1.08 : 0.92)));
-        const rect = view.getBoundingClientRect();
-        const px = ev.clientX - rect.left;
-        const py = ev.clientY - rect.top;
-        cam.x = px - (px - cam.x) * (next / cam.scale);
-        cam.y = py - (py - cam.y) * (next / cam.scale);
-        cam.scale = next;
-        const world = view.querySelector("#hier-world");
-        if (world) world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`;
-      }, { passive: false });
-      const isUnder = (id, ancestorId) => {
-        let cursor = byId.get(id)?.parentId || "";
-        while (cursor) {
-          if (cursor === ancestorId) return true;
-          cursor = byId.get(cursor)?.parentId || "";
-        }
-        return false;
-      };
-      const appointByDrop = async (employeeId, managerId) => {
-        if (!employeeId || !managerId || employeeId === managerId) return;
-        if (isUnder(managerId, employeeId)) throw new Error("Нельзя назначить руководителя своим подчинённым");
-        const employee = byId.get(employeeId);
-        const manager = byId.get(managerId);
-        if (!employee || !manager) return;
-        const box = document.createElement("div");
-        box.innerHTML = `<p>Назначить <strong>${esc(employee.full_name)}</strong> к руководителю <strong>${esc(manager.full_name)}</strong>.</p>
-          <label>Должность <input id="hier-pos" value="${esc(employee.position || "")}"></label>
-          <label>Отдел <input id="hier-dept" value="${esc(manager.department_name || employee.department_name || "")}"></label>
-          <p class="muted">Будут созданы черновики: приказ о переводе и дополнительное соглашение к трудовому договору.</p>`;
-        const ok = await openConfirmDialog({ title: "Назначение в должность", bodyNode: box, confirmLabel: "Создать документы", cancelLabel: "Отмена" });
-        if (!ok) return;
-        const position = box.querySelector("#hier-pos").value.trim() || employee.position || "должность";
-        const department = box.querySelector("#hier-dept").value.trim() || manager.department_name || "";
-        const previousParent = byId.get(employee.parentId);
-        const previousDepartment = employee.department_name;
-        const previousPosition = employee.position;
-        if (previousParent) previousParent.children = previousParent.children.filter((child) => child.user_id !== employee.user_id);
-        employee.parentId = manager.user_id;
-        employee.department_name = department;
-        employee.position = position;
-        manager.children.push(employee);
-        manager.children.sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "ru"));
-        hierarchyExpanded.add(manager.user_id);
-        paint();
-        try {
-          const order = await api("/v1/documents", "POST", {
-            type_code: "приказ_перевод",
-            business_domain: "кадры",
-            title: "О назначении " + employee.full_name + " на должность " + position,
-            body: "Назначить " + employee.full_name + " на должность «" + position + "» в подразделение «" + department + "». Непосредственный руководитель: " + manager.full_name + ".",
-            addressee_user_id: employee.user_id,
-            importance: "обычная"
-          });
-          const extra = await api("/v1/documents", "POST", {
-            type_code: "кадровое_допсоглашение",
-            business_domain: "кадры",
-            title: "Дополнительное соглашение о назначении " + employee.full_name,
-            body: "Изменить условия трудового договора: должность «" + position + "», подразделение «" + department + "», руководитель " + manager.full_name + ".",
-            addressee_user_id: employee.user_id,
-            importance: "обычная",
-            source_links: [{ from_document_id: order.id, link_type: "основание" }]
-          });
-          showError("");
-          const done = document.createElement("p");
-          done.className = "banner";
-          done.innerHTML = `Созданы <a href="/documents/${esc(order.id)}">приказ о переводе</a> и <a href="/documents/${esc(extra.id)}">дополнительное соглашение</a>.`;
-          done.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => {
-            ev.preventDefault();
-            navigate(a.getAttribute("href"));
-          }));
-          rootEl.querySelector(".hier-tools").after(done);
-        } catch (err) {
-          manager.children = manager.children.filter((child) => child.user_id !== employee.user_id);
-          employee.parentId = previousParent ? previousParent.user_id : "";
-          employee.department_name = previousDepartment;
-          employee.position = previousPosition;
-          if (previousParent) previousParent.children.push(employee);
-          paint();
-          throw err;
-        }
-      };
-      queryBox.addEventListener("input", paint);
-      const gameBox = rootEl.querySelector("#hier-game");
-      const reportsTo = (id, ancestorId) => {
-        let cursor = byId.get(id)?.parentId || "";
-        const seen = new Set();
-        while (cursor && !seen.has(cursor)) {
-          if (cursor === ancestorId) return true;
-          seen.add(cursor);
-          cursor = byId.get(cursor)?.parentId || "";
-        }
-        return false;
-      };
-      const bossCandidates = (person) => {
-        const mine = positionRank(person.position);
-        const dept = (person.department_name || "").trim();
-        const same = [];
-        const directors = [];
-        for (const candidate of byId.values()) {
-          if (candidate.user_id === person.user_id) continue;
-          const score = positionRank(candidate.position);
-          if (dept && (candidate.department_name || "").trim() === dept && score > mine) same.push(candidate);
-          else if (score >= 80) directors.push(candidate);
-        }
-        same.sort((a, b) => positionRank(b.position) - positionRank(a.position) || (a.full_name || "").localeCompare(b.full_name || "", "ru"));
-        directors.sort((a, b) => positionRank(b.position) - positionRank(a.position) || (a.full_name || "").localeCompare(b.full_name || "", "ru"));
-        const ordered = [];
-        const seen = new Set();
-        const push = (item) => {
-          if (!item || seen.has(item.user_id) || item.user_id === person.user_id) return;
-          seen.add(item.user_id);
-          ordered.push(item);
-        };
-        same.forEach(push);
-        if (person.parentId) push(byId.get(person.parentId));
-        directors.forEach(push);
-        return ordered.slice(0, 8);
-      };
-      const relink = () => {
-        for (const person of byId.values()) person.children = [];
-        for (const person of byId.values()) {
-          const parent = person.parentId && byId.get(person.parentId);
-          if (parent && parent.user_id !== person.user_id) parent.children.push(person);
-        }
-        for (const person of byId.values()) {
-          person.children.sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "ru"));
-        }
-        paint();
-      };
-      const gameCard = (person) => {
-        const color = rankOf(depthOf(person));
-        return `<div class="hier-game-card" style="border-color:${color.color}"><strong>${esc(person.full_name)}</strong><em>${esc(person.position || "должность не указана")}</em><small>${esc(person.department_name || "отдел не указан")}</small></div>`;
-      };
-      const nextPair = () => {
-        const game = loadHierarchyGame();
-        const rejected = new Set(game.rejected);
-        const skipped = new Set(game.skipped);
-        const people = [...byId.values()]
-          .filter((person) => person.user_id !== (root && root.user_id) && !game.reports[person.user_id] && !skipped.has(person.user_id))
-          .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "ru"));
-        let changed = false;
-        for (const person of people) {
-          const bosses = bossCandidates(person).filter((boss) => !rejected.has(person.user_id + "|" + boss.user_id) && !reportsTo(boss.user_id, person.user_id));
-          if (bosses.length) return { person, boss: bosses[0], game };
-          game.skipped.push(person.user_id);
-          skipped.add(person.user_id);
-          changed = true;
-        }
-        if (changed) saveHierarchyGame(game);
-        return { person: null, boss: null, game };
-      };
-      const drawGame = () => {
-        const pair = nextPair();
-        const confirmed = Object.keys(pair.game.reports).length;
-        const total = Math.max(0, byId.size - (root ? 1 : 0));
-        if (!pair.person) {
-          gameBox.innerHTML = `<p class="muted" style="margin:0; grid-column: 1 / -1;">Иерархия собрана: подтверждено ${confirmed} из ${total}. <button type="button" id="hier-game-reset" class="ghost">Пройти заново</button></p>`;
-          gameBox.querySelector("#hier-game-reset").addEventListener("click", () => {
-            saveHierarchyGame({ reports: {}, rejected: [], skipped: [] });
-            renderHierarchyPage();
-          });
+      const host = rootEl.querySelector("#hier-map");
+      if (!map.depts.size) {
+        host.innerHTML = `<p class="muted">Подразделения ещё не загрузились.</p>`;
+        return;
+      }
+      mountDepartmentMap(host, map, { canArrange, canViewAll });
+      const find = rootEl.querySelector("#hier-q");
+      const found = rootEl.querySelector("#hier-find");
+      find.addEventListener("input", () => {
+        const query = find.value.trim().toLowerCase().replace(/ё/g, "е");
+        if (query.length < 2) {
+          found.innerHTML = "";
           return;
         }
-        gameBox.innerHTML = `
-          ${gameCard(pair.person)}
-          <div class="hier-game-mid">
-            <p>Левая карточка подчиняется правой?</p>
-            <div class="hier-game-actions">
-              <button type="button" id="hier-yes" class="primary">Подчиняется</button>
-              <button type="button" id="hier-no">Не принадлежит</button>
-            </div>
-            <p class="muted">Подтверждено ${confirmed} из ${total}</p>
-          </div>
-          ${gameCard(pair.boss)}`;
-        gameBox.querySelector("#hier-yes").addEventListener("click", () => {
-          const game = loadHierarchyGame();
-          pair.person.parentId = pair.boss.user_id;
-          game.reports[pair.person.user_id] = pair.boss.user_id;
-          saveHierarchyGame(game);
-          relink();
-          drawGame();
+        const hits = [...map.depts.values()]
+          .filter((dept) => (dept.name || "").toLowerCase().replace(/ё/g, "е").includes(query))
+          .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ru"))
+          .slice(0, 8);
+        found.innerHTML = hits.map((dept) => `<button type="button" data-code="${esc(dept.code)}">${esc(dept.name)}</button>`).join("");
+        found.querySelectorAll("button").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            host.showDepartment(btn.dataset.code);
+            find.value = "";
+            found.innerHTML = "";
+          });
         });
-        gameBox.querySelector("#hier-no").addEventListener("click", () => {
-          const game = loadHierarchyGame();
-          game.rejected.push(pair.person.user_id + "|" + pair.boss.user_id);
-          saveHierarchyGame(game);
-          drawGame();
-        });
-      };
-      paint();
-      drawGame();
+      });
     }
+
 
     async function renderHome() {
       await refreshSummary();
@@ -3151,7 +2902,7 @@
             await renderTasksHub(tab);
           }));
         }
-        for (const d of decisionsFor(task.kind)) {
+        for (const d of decisionsFor(task.kind, task, task.type_code)) {
           acts.append(actionBtn(d.label, async () => {
             const payload = { decision: d.code };
             if (d.reason) {
@@ -3206,7 +2957,7 @@
     async function renderRegistry(opts) {
       const root = document.querySelector("#view-root");
       const titles = { all: "Все доступные документы", incoming: "Реестр входящих", outgoing: "Реестр исходящих", internal: "Реестр внутренних", contracts: "Договоры и счета" };
-      const title = opts.domain === "кадры" ? "Кадровый контур" : (opts.domain ? ("Бизнес-контур: " + opts.domain) : (titles[opts.streamKey] || "Реестр документов"));
+      const title = opts.domain === "кадры" ? "Кадровый контур" : (opts.domain === "проекты" ? "Проекты" : (opts.domain ? ("Бизнес-контур: " + opts.domain) : (titles[opts.streamKey] || "Реестр документов")));
       recordRecentAction({
         id: "reg:" + (opts.domain || opts.streamKey || "all"),
         title,
@@ -3222,9 +2973,15 @@
               ${creatable.length ? `<button type="button" class="reg-plus-btn" id="reg-plus-btn" title="Создать документ" aria-label="Создать документ">+</button>` : ""}
             </div>
             <div class="reg-actions" id="reg-actions">
-              <input id="reg-q" placeholder="Поиск...">
-              <select id="reg-subtype"><option value="">Все подвиды</option></select>
-              <select id="reg-tag"><option value="">Все теги</option></select>
+              <input id="reg-q" placeholder="Номер или заголовок" aria-label="Номер или заголовок">
+              <select id="reg-type" aria-label="Вид"><option value="">Все виды</option></select>
+              <select id="reg-subtype" aria-label="Подвид"><option value="">Все подвиды</option></select>
+              <select id="reg-domain" aria-label="Контур"><option value="">Все контуры</option></select>
+              <select id="reg-status" aria-label="Статус"><option value="">Все статусы</option></select>
+              <input id="reg-from" type="date" aria-label="Дата создания с" title="Дата создания с">
+              <input id="reg-to" type="date" aria-label="Дата создания по" title="Дата создания по">
+              <div class="reg-author" id="reg-author-slot"></div>
+              <select id="reg-tag" aria-label="Тег"><option value="">Все теги</option></select>
               <button type="button" id="reg-go">Найти</button>
             </div>
           </div>
@@ -3235,10 +2992,36 @@
       if (plusBtn) {
         plusBtn.addEventListener("click", () => openExpressDrawer({ types: creatable.map((x) => x.code), domain: opts.domain || "" }));
       }
+      const regStatuses = ["Черновик", "На рассмотрении / согласовании", "Возвращён на доработку", "Отозван автором", "Отклонён", "На подписи", "Подписан", "Зарегистрирован", "На исполнении", "Исполнен", "Закрыт (в деле)"];
+      const typeFilter = root.querySelector("#reg-type");
+      const streamName = { incoming: "входящий", outgoing: "исходящий", internal: "внутренний" }[opts.streamKey] || "";
+      const contractCodes = new Set(["договор", "допсоглашение", "счет"]);
+      for (const t of profileData?.document_types || []) {
+        if (streamName && t.stream_kind !== streamName) continue;
+        if (opts.streamKey === "contracts" && !contractCodes.has(t.code)) continue;
+        typeFilter.append(new Option(t.name, t.code));
+      }
       const stSel = root.querySelector("#reg-subtype");
       for (const s of subtypesList) stSel.append(new Option(s.name, s.code));
+      const domainFilter = root.querySelector("#reg-domain");
+      if (opts.domain) {
+        domainFilter.hidden = true;
+      } else {
+        for (const contour of contourDefs) domainFilter.append(new Option(contour.label, contour.code));
+      }
+      const statusFilter = root.querySelector("#reg-status");
+      for (const status of regStatuses) statusFilter.append(new Option(status, status));
       const tgSel = root.querySelector("#reg-tag");
       for (const t of tagsList) tgSel.append(new Option(t.name, t.id));
+      let authorId = "";
+      const authorPicker = createPersonPicker({
+        placeholder: "Автор",
+        onSelect: (uid) => {
+          authorId = uid || "";
+          load().catch((e) => showError(e.message));
+        }
+      });
+      root.querySelector("#reg-author-slot").replaceChildren(authorPicker);
       let typeSel = null;
       if (opts.domain === "кадры") {
         typeSel = document.createElement("select");
@@ -3251,6 +3034,7 @@
           }
         }
         root.querySelector("#reg-actions").insertBefore(typeSel, stSel);
+        typeFilter.hidden = true;
         stSel.hidden = true;
         const lead = document.createElement("p");
         lead.className = "muted";
@@ -3288,9 +3072,17 @@
         if (opts.streamKey === "incoming") params.set("stream_kind", "входящий");
         if (opts.streamKey === "outgoing") params.set("stream_kind", "исходящий");
         if (opts.streamKey === "internal") params.set("stream_kind", "внутренний");
-        if (opts.streamKey === "contracts") params.set("type_code", "договор,допсоглашение,счет");
+        const pickedType = (typeSel && typeSel.value) || (!typeFilter.hidden && typeFilter.value) || "";
+        if (pickedType) params.set("type_code", pickedType);
+        else if (opts.streamKey === "contracts") params.set("type_code", "договор,допсоглашение,счет");
         if (opts.domain) params.set("business_domain", opts.domain);
-        if (typeSel && typeSel.value) params.set("type_code", typeSel.value);
+        else if (domainFilter.value) params.set("business_domain", domainFilter.value);
+        if (statusFilter.value) params.set("status", statusFilter.value);
+        const createdFrom = root.querySelector("#reg-from").value;
+        const createdTo = root.querySelector("#reg-to").value;
+        if (createdFrom) params.set("created_from", createdFrom);
+        if (createdTo) params.set("created_to", createdTo);
+        if (authorId) params.set("author_user_id", authorId);
         const rawQ = root.querySelector("#reg-q").value.trim();
         const q = rawQ.replace(/^№\s*/i, "").trim();
         if (q) {
@@ -3329,21 +3121,23 @@
           `;
           const tdPv = document.createElement("td");
           tdPv.style.textAlign = "right";
-          const pvBtn = document.createElement("button");
-          pvBtn.type = "button";
-          pvBtn.className = "ghost";
-          pvBtn.title = "Предпросмотр в окне";
-          pvBtn.append(nf("\uf06e"));
-          pvBtn.lastChild.style.marginRight = "0";
-          pvBtn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            openWvcModal({
-              path: "/documents/" + d.id,
-              title: (d.reg_number ? d.reg_number + " · " : "") + d.title,
-              openDocId: d.id
+          if (d.type_code !== "протокол") {
+            const pvBtn = document.createElement("button");
+            pvBtn.type = "button";
+            pvBtn.className = "ghost";
+            pvBtn.title = "Предпросмотр в окне";
+            pvBtn.append(nf("\uf06e"));
+            pvBtn.lastChild.style.marginRight = "0";
+            pvBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              openWvcModal({
+                path: "/documents/" + d.id,
+                title: (d.reg_number ? d.reg_number + " · " : "") + d.title,
+                openDocId: d.id
+              });
             });
-          });
-          tdPv.append(pvBtn);
+            tdPv.append(pvBtn);
+          }
           tr.append(tdPv);
           tr.cells[0].dataset.sort = d.reg_number || "";
           tr.cells[1].dataset.sort = d.title || "";
@@ -3384,6 +3178,11 @@
       });
       stSel.addEventListener("change", () => load().catch((e) => showError(e.message)));
       tgSel.addEventListener("change", () => load().catch((e) => showError(e.message)));
+      if (!typeFilter.hidden) typeFilter.addEventListener("change", () => load().catch((e) => showError(e.message)));
+      if (!domainFilter.hidden) domainFilter.addEventListener("change", () => load().catch((e) => showError(e.message)));
+      statusFilter.addEventListener("change", () => load().catch((e) => showError(e.message)));
+      root.querySelector("#reg-from").addEventListener("change", () => load().catch((e) => showError(e.message)));
+      root.querySelector("#reg-to").addEventListener("change", () => load().catch((e) => showError(e.message)));
       if (typeSel) typeSel.addEventListener("change", () => load().catch((e) => showError(e.message)));
       try {
         await load();
@@ -3954,13 +3753,13 @@
         const daysInp = document.createElement("input");
         daysInp.type = "number";
         daysInp.className = "route-days-inp";
-        daysInp.min = "1";
-        daysInp.max = "60";
-        daysInp.value = String(step.due_days || 2);
+        daysInp.min = "0";
+        daysInp.max = "480";
+        daysInp.value = String(routeHours(step.due_days || 2));
         const daysSuffix = document.createElement("span");
-        daysSuffix.textContent = "дней.";
+        daysSuffix.textContent = "ч.";
         daysInp.addEventListener("input", () => {
-          step.due_days = step.kind === "acknowledgment" ? 0 : Math.max(1, Number(daysInp.value) || 2);
+          step.due_days = step.kind === "acknowledgment" ? 0 : routeDaysFromHours(daysInp.value);
           refreshHostRouteTotal(block, opts.allSteps);
           if (onMutate) onMutate(step);
         });
@@ -3976,7 +3775,7 @@
           } else {
             if (!step.due_days) {
               step.due_days = 2;
-              daysInp.value = "2";
+              daysInp.value = "16";
             }
             daysRow.hidden = false;
           }
@@ -4048,13 +3847,13 @@
         const tplInp = document.createElement("input");
         tplInp.type = "number";
         tplInp.className = "route-days-inp";
-        tplInp.min = "1";
-        tplInp.max = "60";
-        tplInp.value = String(step.due_days || 2);
+        tplInp.min = "0";
+        tplInp.max = "480";
+        tplInp.value = String(routeHours(step.due_days || 2));
         const tplSuf = document.createElement("span");
-        tplSuf.textContent = "дней.";
+        tplSuf.textContent = "ч.";
         tplInp.addEventListener("input", () => {
-          step.due_days = Math.max(1, Number(tplInp.value) || 2);
+          step.due_days = routeDaysFromHours(tplInp.value) || 1;
           refreshHostRouteTotal(block, opts.allSteps);
           if (onMutate) onMutate(step);
         });
@@ -4064,13 +3863,23 @@
       appendStepReminder(block, step, onMutate);
     }
 
-    function ruDaysWord(n) {
+    function routeHours(days) {
+      return Math.max(0, Number(days) || 0) * 8;
+    }
+
+    function routeDaysFromHours(hours) {
+      const n = Math.max(0, Number(hours) || 0);
+      if (!n) return 0;
+      return Math.min(60, Math.max(1, Math.ceil(n / 8)));
+    }
+
+    function ruHoursWord(n) {
       const abs = Math.abs(Number(n) || 0) % 100;
       const d = abs % 10;
-      if (abs > 10 && abs < 20) return "дней";
-      if (d > 1 && d < 5) return "дня";
-      if (d === 1) return "день";
-      return "дней";
+      if (abs > 10 && abs < 20) return "часов";
+      if (d === 1) return "час";
+      if (d > 1 && d < 5) return "часа";
+      return "часов";
     }
 
     function calcRouteDurationSummary(steps) {
@@ -4092,8 +3901,10 @@
 
     function renderRouteTotalLabel(steps) {
       const { total, formula } = calcRouteDurationSummary(steps);
-      return `<strong>Общий срок исполнения: ${total} ${ruDaysWord(total)}</strong>` +
-        (formula ? `<span class="muted">Этапы: ${esc(formula)} дн.</span>` : "");
+      const hours = total * 8;
+      const hourFormula = formula.replace(/\d+/g, (n) => String(Number(n) * 8));
+      return `<strong>Общий срок исполнения: ${hours} ${ruHoursWord(hours)}</strong>` +
+        (formula ? `<span class="muted">Этапы: ${esc(hourFormula)} ч.</span>` : "");
     }
 
     function refreshHostRouteTotal(nodeInsideFlow, steps) {
@@ -4582,6 +4393,13 @@
         if (pStartEl) payload.period_start = pStartEl.value;
         const pEndEl = box.querySelector("#ov-period-end");
         if (pEndEl) payload.period_end = pEndEl.value;
+        const npoInputs = [...box.querySelectorAll("[data-npo]")];
+        if (npoInputs.length) {
+          const picture = { ...npoFromDoc(doc) };
+          npoInputs.forEach((el) => { picture[el.dataset.npo] = el.value.trim(); });
+          if (npoKindOf(doc.type_code) === "letter" && picture.npo_addr_org) payload.counterparty_name = picture.npo_addr_org;
+          payload.protocol_data = { picture };
+        }
         const deptChecks = [...box.querySelectorAll("#ov-target-depts input[type=checkbox]")];
         if (deptChecks.length) {
           payload.target_departments = deptChecks.filter((cb) => cb.checked).map((cb) => cb.value);
@@ -4702,7 +4520,7 @@
             await renderDocumentPage(doc.id, true);
           }));
         }
-        for (const d of decisionsFor(task.kind)) {
+        for (const d of decisionsFor(task.kind, task, doc.type_code)) {
           topBtns.append(actionBtn(d.label, async () => {
             const p = { decision: d.code };
             if (d.reason) {
@@ -4942,7 +4760,7 @@
           peopleGrid.append(fieldWrap(vis.counterpartyLabel, party), fieldWrap("ИНН", inn));
         }
         if (vis.showCustomerContract) {
-          peopleGrid.append(kvCell("Договор с заказчиком", doc.customer_contract ? "Да (заказ в 1С)" : "Нет"));
+          peopleGrid.append(kvCell("Договор с заказчиком", doc.customer_contract ? "Да" : "Нет"));
         }
         if (vis.showTargetDepts) {
           const tdWrap = document.createElement("div");
@@ -4976,7 +4794,7 @@
           peopleGrid.append(kvCell(vis.counterpartyLabel, doc.counterparty_name || "—"));
           peopleGrid.append(kvCell("ИНН", doc.counterparty_inn || "—"));
         }
-        if (vis.showCustomerContract) peopleGrid.append(kvCell("Договор с заказчиком", doc.customer_contract ? "Да (заказ в 1С)" : "Нет"));
+        if (vis.showCustomerContract) peopleGrid.append(kvCell("Договор с заказчиком", doc.customer_contract ? "Да" : "Нет"));
         if (vis.showTargetDepts) {
           const names = (doc.target_departments || []).map((c) => deptName(c)).filter(Boolean).join(", ");
           peopleGrid.append(kvCell("Отделы для ознакомления", names || "Все подразделения", true));
@@ -5061,7 +4879,30 @@
         text.id = "ov-body-text";
         text.value = doc.body || "";
         text.rows = 4;
-        facts.append(fieldWrap("Краткое описание", text, true));
+        facts.append(fieldWrap(npoKindOf(doc.type_code) === "letter" ? "Текст письма" : (npoKindOf(doc.type_code) === "order" ? "Пункты приказа" : (npoKindOf(doc.type_code) === "disposition" ? "Текст распоряжения" : "Краткое описание")), text, true));
+        if (npoKindOf(doc.type_code)) {
+          const pic = npoFromDoc(doc);
+          const letter = letterheadBits();
+          for (const [key, label, type] of npoFieldList(npoKindOf(doc.type_code))) {
+            const input = document.createElement(type === "area" ? "textarea" : "input");
+            if (type === "date") input.type = "date";
+            if (type === "area") input.rows = 3;
+            input.dataset.npo = key;
+            input.value = pic[key] || "";
+            if (!input.value && key === "npo_place") input.value = npoPlaceDefault;
+            if (!input.value && key === "npo_sign_pos") input.value = letter.directorPosition || "Директор";
+            if (!input.value && key === "npo_sign_name") input.value = letter.directorName || "";
+            if (!input.value && key === "npo_effective") input.value = npoEffectiveDefault;
+            facts.append(fieldWrap(label, input, type === "area"));
+          }
+        }
+        for (const [label, value] of pictureLines(doc).filter(([label]) => !label.startsWith("Дата бланка") && ![
+          "Место составления", "Преамбула", "Должность адресата", "Организация адресата", "ФИО адресата",
+          "Ответственный", "Контроль за исполнением", "Вступление в силу", "Должность подписанта", "ФИО подписанта",
+          "Должность второго подписанта", "ФИО второго подписанта", "Согласовано", "Должность исполнителя",
+          "ФИО исполнителя", "Телефон исполнителя"
+        ].includes(label))) facts.append(kvCell(label, value));
+        mountProjectChecklist(facts, doc);
         const fitBody = () => {
           text.style.height = "auto";
           text.style.height = Math.max(108, text.scrollHeight) + "px";
@@ -5088,8 +4929,11 @@
         }
         const bodyCell = document.createElement("div");
         bodyCell.className = "card-kv wide";
-        bodyCell.innerHTML = `<span class="k">Краткое описание</span><div class="ov-body-read">${doc.body ? esc(doc.body) : `<span class="muted">Краткое описание не заполнено.</span>`}</div>`;
+        const bodyCaption = npoKindOf(doc.type_code) === "letter" ? "Текст письма" : (npoKindOf(doc.type_code) === "order" ? "Пункты приказа" : (npoKindOf(doc.type_code) === "disposition" ? "Текст распоряжения" : "Краткое описание"));
+        bodyCell.innerHTML = `<span class="k">${esc(bodyCaption)}</span><div class="ov-body-read">${doc.body ? esc(doc.body) : `<span class="muted">Текст не заполнен.</span>`}</div>`;
         facts.append(bodyCell);
+        for (const [label, value] of pictureLines(doc)) facts.append(kvCell(label, value));
+        mountProjectChecklist(facts, doc);
       }
 
       paintCardPrint(box, doc);
@@ -5744,12 +5588,20 @@
         });
       }
       const seen = new Set();
-      const paintNode = (node, ancestorLines, isLast) => {
+      const expanded = new Set();
+      const openAncestors = (id, stack) => {
+        if (!id || stack.has(id)) return;
+        stack.add(id);
+        expanded.add(id);
+        for (const parentId of parentsOf.get(id) || []) openAncestors(parentId, stack);
+      };
+      openAncestors(doc.id, new Set());
+      const paintNode = (node, ancestorLines, isLast, host) => {
         if (!node || seen.has(node.id)) return;
         seen.add(node.id);
         const kids = childrenOf.get(node.id) || [];
         const row = document.createElement("div");
-        row.className = "dir-row" + (node.current ? " now" : "") + (node.current ? "" : " is-link");
+        row.className = "dir-row" + (node.current ? " now" : "") + ((kids.length || !node.current) ? " is-link" : "");
         const guides = document.createElement("span");
         guides.className = "dir-guides";
         ancestorLines.forEach((cont) => {
@@ -5764,7 +5616,11 @@
         }
         const icon = document.createElement("span");
         icon.className = "dir-ico nf";
-        icon.textContent = kids.length ? "\uf07b" : "\uf15b";
+        let opened = expanded.has(node.id);
+        const paintIcon = () => {
+          icon.textContent = kids.length ? (opened ? "\uf07c" : "\uf07b") : "\uf15b";
+        };
+        paintIcon();
         const name = document.createElement("span");
         name.className = "dir-name";
         name.textContent = (node.title || "").trim() || "Без заголовка";
@@ -5777,28 +5633,54 @@
         if (node.current) bits.push("сейчас");
         meta.textContent = bits.join(" · ");
         row.append(guides, icon, name, meta);
+        const branch = document.createElement("div");
+        branch.className = "dir-branch";
+        const kidsBox = document.createElement("div");
+        kidsBox.className = "dir-kids";
+        const toggle = () => {
+          opened = !opened;
+          kidsBox.hidden = !opened;
+          paintIcon();
+        };
+        let clickTimer = 0;
+        if (kids.length) {
+          kidsBox.hidden = !opened;
+          row.addEventListener("click", () => {
+            window.clearTimeout(clickTimer);
+            clickTimer = window.setTimeout(toggle, 220);
+          });
+        }
         if (!node.current) {
           row.tabIndex = 0;
-          const open = () => navigate("/documents/" + node.id);
-          row.addEventListener("click", open);
+          row.addEventListener("dblclick", (event) => {
+            event.preventDefault();
+            window.clearTimeout(clickTimer);
+            navigate("/documents/" + node.id);
+          });
           row.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" || event.key === " ") {
+            if (event.key === "Enter") {
               event.preventDefault();
-              open();
+              navigate("/documents/" + node.id);
+            } else if (event.key === " " && kids.length) {
+              event.preventDefault();
+              window.clearTimeout(clickTimer);
+              toggle();
             }
           });
         }
-        tree.append(row);
+        branch.append(row);
+        if (kids.length) branch.append(kidsBox);
+        host.append(branch);
         kids.forEach((edge, index) => {
           const child = nodes.get(edge.to);
           const last = index === kids.length - 1;
           const nextLines = ancestorLines.length || !node.root ? ancestorLines.concat([!isLast]) : [];
-          paintNode(child, nextLines, last);
+          paintNode(child, nextLines, last, kidsBox);
         });
       };
       const roots = [...nodes.values()].filter((node) => node.root);
       roots.sort((a, b) => (a.reg || a.title).localeCompare(b.reg || b.title, "ru"));
-      roots.forEach((root, index) => paintNode(root, [], index === roots.length - 1));
+      roots.forEach((root, index) => paintNode(root, [], index === roots.length - 1, tree));
       if (!canEdit) return;
       const add = box.querySelector("#ln-add");
       add.innerHTML = `<h3>Добавить в цепочку</h3>`;
@@ -7261,15 +7143,45 @@
 
     const stepKindLabels = {
       approval: "Согласование", resolution: "Резолюция", review: "Рассмотрение",
-      signing: "Подписание", execution: "Исполнение", acknowledgment: "Ознакомление"
+      signing: "Подписание", registration: "Регистрация", execution: "Исполнение", acknowledgment: "Ознакомление"
     };
+    const routeConditionLabels = {
+      "": "Всегда",
+      has_funding: "Есть финансирование",
+      in_portfolio: "В портфеле",
+      has_reserve: "Есть резерв",
+      budget_changed: "Бюджет изменился",
+      act_quality: "Акт: качество",
+      act_production: "Акт: производство",
+      act_sales: "Акт: продажи",
+      act_psd: "Акт: ПСД",
+      customer_contract: "Заказ клиента",
+      addressee_above: "Есть адресат",
+      skip_no_manager: "Пропустить без руководителя"
+    };
+    const routeRoleCodes = ["author", "clerk", "manager", "approver", "signer", "executor", "observer", "controller"];
     const permissionDefs = [
       { code: "read", label: "Чтение", hint: "Просмотр карточек и реестров юрлица" },
       { code: "write", label: "Запись", hint: "Создание документов и загрузка вложений" },
       { code: "edit", label: "Изменение", hint: "Редактирование карточек, маршрутов и связей" }
     ];
+    const routePalette = [
+      { kind: "resolution", affirm: false, label: "Резолюция", color: "#e8943a", ink: "#1c140c" },
+      { kind: "review", affirm: false, label: "Проверка", color: "#e6c229", ink: "#1c140c" },
+      { kind: "approval", affirm: false, label: "Согласование", color: "#d64545", ink: "#fff" },
+      { kind: "signing", affirm: false, label: "Подписание", color: "#8d3a4a", ink: "#fff" },
+      { kind: "acknowledgment", affirm: false, label: "Ознакомление", color: "#c5ddb6", ink: "#1c140c" },
+      { kind: "execution", affirm: false, label: "Исполнение", color: "#2f7d3a", ink: "#fff" },
+      { kind: "signing", affirm: true, label: "Утверждение", color: "#7a4e32", ink: "#fff" },
+      { kind: "registration", affirm: false, label: "Регистрация", color: "#2f6fdb", ink: "#fff" }
+    ];
     let routeCatalog = [];
     let routeDraft = null;
+    let routePaint = routePalette[2];
+    let routeFocus = -1;
+    let routeStageOpen = 0;
+
+    let contourFocusUserId = "";
 
     async function renderAdminPage() {
       const roles = profileData?.user?.roles || [];
@@ -7288,10 +7200,11 @@
       const byUser = new Map();
       for (const g of data.items || []) {
         if (!byUser.has(g.user_id)) {
-          byUser.set(g.user_id, { user_id: g.user_id, perms: new Set(), granted_by: g.granted_by, created_at: g.created_at });
+          byUser.set(g.user_id, { user_id: g.user_id, perms: new Set(), grants: {}, granted_by: g.granted_by, created_at: g.created_at });
         }
         const entry = byUser.get(g.user_id);
         entry.perms.add(g.role);
+        entry.grants[g.role] = g.id;
         if (g.created_at > entry.created_at) {
           entry.created_at = g.created_at;
           entry.granted_by = g.granted_by;
@@ -7309,7 +7222,7 @@
       root.innerHTML = `
         <h1 class="page-title">Права доступа</h1>
         ${isAdmin ? `
-        <p class="page-lead muted">Выдача базовых прав доступа в юрлице: <strong>Чтение</strong> (просмотр реестров и карточек), <strong>Запись</strong> (создание документов и загрузка файлов) и <strong>Изменение</strong> (правка карточек, маршрутов и связей). Роли автора и участников маршрута назначаются автоматически самим документом.</p>
+        <p class="page-lead muted">Чтение, запись и изменение открывают реестры и карточки. Роли маршрута — автор, канцелярия, руководитель, согласующий, подписант, исполнитель, наблюдатель, контролёр и администратор — выдаются этому же сотруднику отдельно. Должность по-прежнему даёт свои роли сама.</p>
         <div class="panel">
           <div class="perm-bar">
             <div class="perm-picker-slot" id="grant-picker-slot"></div>
@@ -7322,6 +7235,16 @@
             </div>
             <button class="primary" id="grant-save" type="button"><span class="nf">&#xf00c;</span>Выдать права</button>
           </div>
+          <div class="perm-bar">
+            <div class="perm-checks" id="role-checks">
+              ${routeRoleCodes.concat(["admin"]).map((code) => `
+                <label class="perm-chip" title="${esc(roleLabels[code] || code)}">
+                  <input type="checkbox" value="${code}">
+                  <span>${esc(roleLabels[code] || code)}</span>
+                </label>`).join("")}
+            </div>
+            <button class="primary" id="role-save" type="button"><span class="nf">&#xf00c;</span>Сохранить роли</button>
+          </div>
           <table>
             <thead><tr><th>Сотрудник</th><th>Права доступа</th><th>Кто обновил</th><th>Когда</th><th style="text-align:right;"></th></tr></thead>
             <tbody id="grant-tbody"></tbody>
@@ -7329,21 +7252,11 @@
         </div>` : ""}
         <div class="panel" style="margin-top:${isAdmin ? "16px" : "0"};">
           <h2 style="margin-top:0;">Права по контурам</h2>
-          <p class="muted" style="margin-top:0;">Доступ к отдельному контуру без открытия всего юрлица: <strong>Просмотр</strong> (реестр), <strong>Карточки</strong> (открытие карточек), <strong>Ведение</strong> (создание и правка), <strong>Управление контуром</strong> (маршруты и выдача прав внутри контура).</p>
+          <p class="muted" style="margin-top:0;">Выберите сотрудника. Ниже его роль и уровень по каждому контуру: просмотр, карточки, ведение или управление.</p>
           <div class="perm-bar">
             <div class="perm-picker-slot" id="contour-picker-slot"></div>
-            <select id="contour-domain-select" aria-label="Контур">
-              ${manageableContours.map((c) => `<option value="${esc(c.code)}">${esc(c.label)}</option>`).join("")}
-            </select>
-            <select id="contour-level-select" aria-label="Уровень">
-              ${contourLevelDefs.map((l) => `<option value="${l.code}" title="${esc(l.hint)}">${esc(l.label)}</option>`).join("")}
-            </select>
-            <button class="primary" id="contour-save" type="button"><span class="nf">&#xf00c;</span>Выдать на контур</button>
           </div>
-          <table>
-            <thead><tr><th>Сотрудник</th><th>Контур</th><th>Уровень</th><th>Кто выдал</th><th>Обновлено</th><th style="text-align:right;"></th></tr></thead>
-            <tbody id="contour-tbody"></tbody>
-          </table>
+          <div id="contour-person" class="contour-person"></div>
         </div>
         ${isAdmin ? `
         <div class="panel" style="margin-top:16px;">
@@ -7381,12 +7294,14 @@
           onSelect: (uid) => {
             selectedUserId = uid || "";
             const existing = byUser.get(selectedUserId);
-            if (existing) {
-              root.querySelectorAll("#grant-checks input[type=checkbox]").forEach((cb) => {
-                cb.checked = existing.perms.has(cb.value);
+            const paintChecks = (selector) => {
+              root.querySelectorAll(selector).forEach((cb) => {
+                cb.checked = Boolean(existing && existing.perms.has(cb.value));
                 cb.closest(".perm-chip").classList.toggle("is-on", cb.checked);
               });
-            }
+            };
+            paintChecks("#grant-checks input[type=checkbox]");
+            paintChecks("#role-checks input[type=checkbox]");
           }
         });
         root.querySelector("#grant-picker-slot").replaceChildren(picker);
@@ -7452,12 +7367,35 @@
           };
         }
 
-        root.querySelectorAll("#grant-checks input[type=checkbox]").forEach((cb) => {
+        root.querySelectorAll("#grant-checks input[type=checkbox], #role-checks input[type=checkbox]").forEach((cb) => {
           cb.addEventListener("change", () => cb.closest(".perm-chip").classList.toggle("is-on", cb.checked));
         });
+        const roleSave = root.querySelector("#role-save");
+        if (roleSave) {
+          roleSave.onclick = async () => {
+            const uid = selectedUserId || picker.getValue();
+            if (!uid) { showError("Выберите сотрудника из списка"); return; }
+            const want = new Set([...root.querySelectorAll("#role-checks input[type=checkbox]:checked")].map((cb) => cb.value));
+            const have = byUser.get(uid)?.grants || {};
+            try {
+              for (const code of routeRoleCodes.concat(["admin"])) {
+                if (want.has(code) && !have[code]) await api("/v1/role-grants", "POST", { user_id: uid, role: code });
+                if (!want.has(code) && have[code]) await api("/v1/role-grants/" + have[code], "DELETE");
+              }
+              showError("");
+              if (uid === profileData.user.user_id) {
+                profileData = await api("/v1/profile");
+                initCreateFormOptions();
+                applyRoleNav();
+              }
+              await renderAdminPage();
+            } catch (err) { showError(err.message); }
+          };
+        }
 
         const applyPerms = async (userId, permArray) => {
-          await api("/v1/role-grants", "PUT", { user_id: userId, permissions: permArray });
+          const allowed = new Set(permissionDefs.map((item) => item.code));
+          await api("/v1/role-grants", "PUT", { user_id: userId, permissions: permArray.filter((code) => allowed.has(code)) });
           showError("");
           if (userId === profileData.user.user_id) {
             profileData = await api("/v1/profile");
@@ -7472,7 +7410,9 @@
           if (!uid) { showError("Выберите сотрудника из списка"); return; }
           const checked = [...root.querySelectorAll("#grant-checks input[type=checkbox]:checked")].map((cb) => cb.value);
           if (!checked.length) { showError("Отметьте хотя бы одно право: Чтение, Запись или Изменение"); return; }
-          const merged = new Set([...(byUser.get(uid)?.perms || []), ...checked]);
+          const allowed = new Set(permissionDefs.map((item) => item.code));
+          const merged = new Set([...(byUser.get(uid)?.perms || [])].filter((code) => allowed.has(code)));
+          checked.forEach((code) => merged.add(code));
           try {
             await applyPerms(uid, [...merged]);
           } catch (err) { showError(err.message); }
@@ -7505,6 +7445,13 @@
               bar.append(btn);
             }
             tdPerms.append(bar);
+            const roleBits = routeRoleCodes.concat(["admin"]).filter((code) => row.perms.has(code)).map((code) => roleLabels[code] || code);
+            if (roleBits.length) {
+              const note = document.createElement("div");
+              note.className = "muted";
+              note.textContent = roleBits.join(", ");
+              tdPerms.append(note);
+            }
 
             const tdBy = document.createElement("td");
             tdBy.className = "muted";
@@ -7518,7 +7465,7 @@
             tdAct.style.textAlign = "right";
             const clearBtn = document.createElement("button");
             clearBtn.type = "button";
-            clearBtn.textContent = "Снять все";
+            clearBtn.textContent = "Снять права";
             clearBtn.addEventListener("click", async () => {
               try { await applyPerms(row.user_id, []); } catch (err) { showError(err.message); }
             });
@@ -7535,15 +7482,10 @@
         }
       }
 
-      let selectedContourUserId = "";
-      const contourPicker = createPersonPicker({
-        placeholder: "Выберите сотрудника (ФИО, должность, отдел)...",
-        onSelect: (uid) => { selectedContourUserId = uid || ""; }
-      });
-      root.querySelector("#contour-picker-slot").replaceChildren(contourPicker);
-
+      const contourHost = root.querySelector("#contour-person");
       const refreshAfterContourChange = async (userId) => {
         showError("");
+        contourFocusUserId = userId || "";
         if (userId === profileData.user.user_id) {
           profileData = await api("/v1/profile");
           initCreateFormOptions();
@@ -7552,113 +7494,831 @@
         await renderAdminPage();
       };
 
-      root.querySelector("#contour-save").onclick = async () => {
-        const uid = selectedContourUserId || contourPicker.getValue();
-        if (!uid) { showError("Выберите сотрудника из списка"); return; }
-        const domain = root.querySelector("#contour-domain-select").value;
-        const level = root.querySelector("#contour-level-select").value;
-        try {
-          await api("/v1/contour-grants", "PUT", { user_id: uid, business_domain: domain, access_level: level });
-          await refreshAfterContourChange(uid);
-        } catch (err) { showError(err.message); }
+      const paintContourPerson = (userId) => {
+        contourHost.innerHTML = "";
+        if (!userId) {
+          contourHost.innerHTML = `<p class="muted" style="margin:0;">Выберите сотрудника, чтобы увидеть его роль и права по контурам.</p>`;
+          return;
+        }
+        const person = directoryList.find((item) => item.user_id === userId);
+        const grants = byUser.get(userId);
+        const head = document.createElement("div");
+        const title = document.createElement("h3");
+        title.textContent = person?.full_name || directoryMap[userId] || userId;
+        const meta = document.createElement("p");
+        meta.className = "muted contour-meta";
+        meta.textContent = [person?.position, person?.department_name].filter(Boolean).join(" · ") || "Сотрудник справочника";
+        head.append(title, meta);
+        contourHost.append(head);
+
+        if (isAdmin) {
+          const fromJob = new Set(person?.roles || []);
+          const roleBlock = document.createElement("div");
+          roleBlock.className = "contour-block";
+          const roleTitle = document.createElement("h4");
+          roleTitle.textContent = "Роль";
+          const jobLine = document.createElement("p");
+          jobLine.className = "muted";
+          jobLine.style.margin = "0 0 6px";
+          const jobNames = [...fromJob].map((code) => roleLabels[code] || code);
+          jobLine.textContent = jobNames.length ? ("По должности: " + jobNames.join(", ")) : "Должность отдельных ролей не даёт";
+          const chips = document.createElement("div");
+          chips.className = "perm-checks";
+          routeRoleCodes.concat(["admin"]).forEach((code) => {
+            const label = document.createElement("label");
+            label.className = "perm-chip";
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.value = code;
+            const heldByJob = fromJob.has(code);
+            const heldByGrant = Boolean(grants && grants.perms.has(code));
+            box.checked = heldByJob || heldByGrant;
+            box.disabled = heldByJob;
+            label.title = heldByJob ? "Эту роль даёт должность" : (roleLabels[code] || code);
+            label.classList.toggle("is-on", box.checked);
+            if (!heldByJob) {
+              box.addEventListener("change", async () => {
+                label.classList.toggle("is-on", box.checked);
+                const have = byUser.get(userId)?.grants || {};
+                try {
+                  if (box.checked && !have[code]) await api("/v1/role-grants", "POST", { user_id: userId, role: code });
+                  if (!box.checked && have[code]) await api("/v1/role-grants/" + have[code], "DELETE");
+                  await refreshAfterContourChange(userId);
+                } catch (err) {
+                  showError(err.message);
+                }
+              });
+            }
+            label.append(box, document.createTextNode(roleLabels[code] || code));
+            chips.append(label);
+          });
+          roleBlock.append(roleTitle, jobLine, chips);
+          contourHost.append(roleBlock);
+        }
+
+        const accessBlock = document.createElement("div");
+        accessBlock.className = "contour-block";
+        const accessTitle = document.createElement("h4");
+        accessTitle.textContent = "Контуры";
+        const rows = document.createElement("div");
+        rows.className = "contour-rows";
+        manageableContours.forEach((contour) => {
+          const grant = contourItems.find((item) => item.user_id === userId && item.business_domain === contour.code);
+          const row = document.createElement("div");
+          row.className = "contour-row";
+          const name = document.createElement("div");
+          name.textContent = contour.label;
+          const sel = document.createElement("select");
+          sel.setAttribute("aria-label", contour.label);
+          const floor = contour.code === "проекты";
+          if (!floor) {
+            const none = document.createElement("option");
+            none.value = "";
+            none.textContent = "Нет доступа";
+            sel.append(none);
+          }
+          contourLevelDefs.forEach((level) => {
+            if (floor && (level.code === "view")) return;
+            const opt = document.createElement("option");
+            opt.value = level.code;
+            opt.textContent = level.label;
+            opt.title = level.hint;
+            sel.append(opt);
+          });
+          const grantedLevel = grant?.access_level || "";
+          sel.value = floor ? (grantedLevel === "lead" || grantedLevel === "manage" ? grantedLevel : "cards") : grantedLevel;
+          const note = document.createElement("div");
+          note.className = "muted";
+          if (grant) {
+            const who = directoryMap[grant.granted_by] || grant.granted_by || "";
+            note.textContent = [who, grant.updated_at || grant.created_at].filter(Boolean).join(" · ");
+          } else if (floor) {
+            note.textContent = "Карточки открыты всем сотрудникам";
+          }
+          sel.addEventListener("change", async () => {
+            const next = sel.value;
+            if (floor && next === "cards" && !grant) return;
+            try {
+              if (!next) {
+                if (grant) await api("/v1/contour-grants/" + grant.id, "DELETE");
+              } else if (floor && next === "cards" && grant) {
+                await api("/v1/contour-grants/" + grant.id, "DELETE");
+              } else {
+                await api("/v1/contour-grants", "PUT", { user_id: userId, business_domain: contour.code, access_level: next });
+              }
+              await refreshAfterContourChange(userId);
+            } catch (err) {
+              showError(err.message);
+            }
+          });
+          row.append(name, sel, note);
+          rows.append(row);
+        });
+        accessBlock.append(accessTitle, rows);
+        contourHost.append(accessBlock);
       };
 
-      const contourTbody = root.querySelector("#contour-tbody");
-      if (!contourItems.length) {
-        contourTbody.innerHTML = `<tr><td colspan="6" class="muted">Права на контуры пока никому не выданы.</td></tr>`;
-        return;
-      }
-      for (const item of contourItems) {
-        const tr = document.createElement("tr");
-        const tdUser = document.createElement("td");
-        tdUser.innerHTML = `<strong>${esc(directoryMap[item.user_id] || item.display_name || item.user_id)}</strong>`;
-
-        const tdDomain = document.createElement("td");
-        tdDomain.textContent = contourLabelMap[item.business_domain] || item.business_domain;
-
-        const tdLevel = document.createElement("td");
-        const sel = document.createElement("select");
-        for (const l of contourLevelDefs) {
-          const opt = document.createElement("option");
-          opt.value = l.code;
-          opt.textContent = l.label;
-          if (l.code === item.access_level) opt.selected = true;
-          sel.append(opt);
+      const contourPicker = createPersonPicker({
+        placeholder: "Выберите сотрудника (ФИО, должность, отдел)...",
+        value: contourFocusUserId,
+        onSelect: (uid) => {
+          contourFocusUserId = uid || "";
+          paintContourPerson(contourFocusUserId);
         }
-        sel.addEventListener("change", async () => {
-          try {
-            await api("/v1/contour-grants", "PUT", { user_id: item.user_id, business_domain: item.business_domain, access_level: sel.value });
-            await refreshAfterContourChange(item.user_id);
-          } catch (err) { showError(err.message); }
-        });
-        tdLevel.append(sel);
-
-        const tdBy = document.createElement("td");
-        tdBy.className = "muted";
-        tdBy.textContent = directoryMap[item.granted_by] || item.granted_by;
-
-        const tdAt = document.createElement("td");
-        tdAt.className = "muted";
-        tdAt.textContent = item.updated_at || item.created_at;
-
-        const tdAct = document.createElement("td");
-        tdAct.style.textAlign = "right";
-        const revokeBtn = document.createElement("button");
-        revokeBtn.type = "button";
-        revokeBtn.textContent = "Снять";
-        revokeBtn.addEventListener("click", async () => {
-          try {
-            await api(`/v1/contour-grants/${item.id}`, "DELETE");
-            await refreshAfterContourChange(item.user_id);
-          } catch (err) { showError(err.message); }
-        });
-        tdAct.append(revokeBtn);
-
-        tdUser.dataset.sort = directoryMap[item.user_id] || item.display_name || item.user_id || "";
-        tdDomain.dataset.sort = tdDomain.textContent;
-        tdLevel.dataset.sort = contourLevelDefs.find((l) => l.code === item.access_level)?.label || item.access_level || "";
-        tdBy.dataset.sort = tdBy.textContent;
-        tdAt.dataset.sort = item.updated_at || item.created_at || "";
-        tr.append(tdUser, tdDomain, tdLevel, tdBy, tdAt, tdAct);
-        contourTbody.append(tr);
-      }
-      enableTableSort(contourTbody.closest("table"));
-    }
-
-    function routeStepRow(step, index) {
-      const locked = Boolean(step.is_mandatory || step.is_standard_locked);
-      const kinds = Object.entries(stepKindLabels).map(([code, label]) => `<option value="${code}" ${step.kind === code ? "selected" : ""}>${label}</option>`).join("");
-      const roles = ["author", "clerk", "manager", "approver", "signer", "executor", "observer", "controller"].map((role) => `<option value="${role}" ${step.assignee_role === role ? "selected" : ""}>${esc(roleLabels[role] || role)}</option>`).join("");
-      return `<tr data-idx="${index}" data-id="${esc(step.id || "")}" data-mandatory="${step.is_mandatory ? "1" : "0"}" data-std="${step.is_standard_locked ? "1" : "0"}">
-        <td><input data-f="order_no" type="number" min="1" value="${step.order_no}" style="width:64px"></td>
-        <td><input data-f="parallel_group" type="number" min="1" value="${step.parallel_group ?? ""}" style="width:64px" placeholder="—"></td>
-        <td><select data-f="kind" ${locked ? "disabled" : ""}>${kinds}</select></td>
-        <td><input data-f="caption" type="text" value="${esc(step.caption || "")}" placeholder="Подпись шага" style="min-width:140px" ${step.is_standard_locked ? "readonly" : ""}></td>
-        <td><select data-f="assignee_role" ${locked ? "disabled" : ""}>${roles}</select></td>
-        <td><input data-f="due_days" type="number" min="0" max="60" value="${step.due_days}" style="width:72px"></td>
-        <td><input data-f="blocking" type="checkbox" ${step.blocking ? "checked" : ""}></td>
-        <td>${locked ? `<span class="muted">Стандарт</span>` : `<button type="button" data-drop="${index}">Убрать</button>`}</td>
-      </tr>`;
-    }
-
-    function readRouteDraft() {
-      const rows = [...document.querySelectorAll("#route-steps tr")];
-      return rows.map((row) => {
-        const value = (name) => row.querySelector(`[data-f="${name}"]`);
-        const parallel = value("parallel_group").value.trim();
-        return {
-          id: row.dataset.id || "",
-          order_no: Number(value("order_no").value || 0),
-          parallel_group: parallel === "" ? null : Number(parallel),
-          kind: value("kind").value,
-          caption: value("caption").value.trim(),
-          assignee_role: value("assignee_role").value,
-          due_days: Number(value("due_days").value || 0),
-          blocking: value("blocking").checked,
-          is_mandatory: row.dataset.mandatory === "1",
-          is_standard_locked: row.dataset.std === "1"
-        };
       });
+      root.querySelector("#contour-picker-slot").replaceChildren(contourPicker);
+      paintContourPerson(contourFocusUserId);
+    }
+
+    function routePaintOf(step) {
+      return routePalette.find((item) => item.kind === step.kind && Boolean(item.affirm) === Boolean(step.is_affirmation)) || routePalette[2];
+    }
+
+    function routeMark(paint) {
+      if (paint.kind === "review") return "#8d6d00";
+      if (paint.kind === "acknowledgment") return "#3f6b34";
+      if (paint.kind === "resolution") return "#a85d12";
+      return paint.color;
+    }
+
+    function routeRoleFor(kind) {
+      if (kind === "signing") return "signer";
+      if (kind === "registration") return "clerk";
+      if (kind === "execution") return "executor";
+      if (kind === "acknowledgment") return "observer";
+      if (kind === "resolution") return "manager";
+      return "approver";
+    }
+
+    function routeFreshCube(order, paint, blocking) {
+      return {
+        order_no: order, parallel_group: null, kind: paint.kind, is_affirmation: Boolean(paint.affirm),
+        caption: paint.label, assignee_role: routeRoleFor(paint.kind), assignee_user_id: "",
+        due_days: 2, blocking: Boolean(blocking), condition_rule: "", spawns: []
+      };
+    }
+
+    function routeStageOrders() {
+      const fromSteps = (routeDraft?.steps || []).map((step) => Number(step.order_no) || 1);
+      const kept = Array.isArray(routeDraft?._stages) ? routeDraft._stages.map(Number) : [];
+      const all = [...new Set([...kept, ...fromSteps])].filter((n) => n > 0).sort((a, b) => a - b);
+      if (!all.length) all.push(1);
+      if (routeDraft) routeDraft._stages = all;
+      return all;
+    }
+
+    function mountRouteBoard(host, canEdit) {
+      host.innerHTML = "";
+      const steps = routeDraft.steps || [];
+      const orders = routeStageOrders();
+      const allowDrop = (zone) => {
+        zone.addEventListener("dragover", (event) => {
+          if (!canEdit) return;
+          event.preventDefault();
+          zone.classList.add("is-over");
+        });
+        zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+      };
+      orders.forEach((order) => {
+        const stage = document.createElement("div");
+        stage.className = "route-stage";
+        const head = document.createElement("div");
+        head.className = "route-stage-head";
+        const number = document.createElement("button");
+        number.type = "button";
+        number.className = "route-stage-no";
+        number.textContent = String(order);
+        number.onclick = () => {
+          routeStageOpen = routeStageOpen === order ? 0 : order;
+          mountRouteBoard(host, canEdit);
+        };
+        const zones = document.createElement("div");
+        zones.className = "route-zones";
+        const left = document.createElement("div");
+        const right = document.createElement("div");
+        left.className = "route-zone";
+        left.dataset.label = "Обязательные";
+        right.className = "route-zone";
+        right.dataset.label = "Необязательные";
+        const plusMark = (add) => {
+          add.classList.remove("is-ghost");
+          const plus = document.createElement("span");
+          plus.className = "nf";
+          plus.textContent = "\uf067";
+          add.replaceChildren(plus);
+        };
+        const paintGhost = (zone) => {
+          const add = zone.querySelector(".route-add");
+          if (!canEdit || !add || add.classList.contains("is-ghost")) return;
+          add.classList.add("is-ghost");
+          const ghostBar = document.createElement("div");
+          ghostBar.className = "route-cube-bar";
+          ghostBar.style.background = routePaint.color;
+          const ghostBody = document.createElement("div");
+          ghostBody.className = "route-cube-body";
+          const ghostType = document.createElement("div");
+          ghostType.className = "route-cube-type";
+          ghostType.textContent = routePaint.label;
+          ghostType.style.color = routeMark(routePaint);
+          const ghostTitle = document.createElement("div");
+          ghostTitle.className = "route-cube-title";
+          ghostTitle.textContent = routePaint.label;
+          const ghostMeta = document.createElement("div");
+          ghostMeta.className = "route-cube-meta";
+          ghostMeta.textContent = (roleLabels[routeRoleFor(routePaint.kind)] || "Роль") + " · " + routeHours(2) + " ч.";
+          ghostBody.append(ghostType, ghostTitle, ghostMeta);
+          add.replaceChildren(ghostBar, ghostBody);
+        };
+        const clearGhost = (zone) => {
+          const add = zone.querySelector(".route-add");
+          if (add && add.classList.contains("is-ghost")) plusMark(add);
+        };
+        const place = (zone, blocking) => {
+          allowDrop(zone);
+          if (canEdit) {
+            const add = document.createElement("div");
+            add.className = "route-add";
+            plusMark(add);
+            zone.append(add);
+          }
+          zone.addEventListener("pointerover", (event) => {
+            if (event.target.closest(".route-add")) paintGhost(zone);
+            else clearGhost(zone);
+          });
+          zone.addEventListener("pointerleave", () => clearGhost(zone));
+          zone.addEventListener("drop", (event) => {
+            event.preventDefault();
+            zone.classList.remove("is-over");
+            if (!canEdit) return;
+            const paintRaw = event.dataTransfer.getData("application/x-sed-paint");
+            const from = event.dataTransfer.getData("application/x-sed-step");
+            if (paintRaw) {
+              routeDraft.steps.push(routeFreshCube(order, JSON.parse(paintRaw), blocking));
+            } else if (from !== "") {
+              const step = routeDraft.steps[Number(from)];
+              if (step) {
+                step.order_no = order;
+                step.blocking = blocking;
+              }
+            }
+            routeFocus = -1;
+            mountRouteBoard(host, canEdit);
+          });
+          zone.addEventListener("click", (event) => {
+            if (!canEdit || !event.target.closest(".route-add")) return;
+            routeDraft.steps.push(routeFreshCube(order, routePaint, blocking));
+            routeFocus = routeDraft.steps.length - 1;
+            mountRouteBoard(host, canEdit);
+          });
+        };
+        place(left, true);
+        place(right, false);
+        steps.forEach((step, index) => {
+          if (Number(step.order_no) !== order) return;
+          const paint = routePaintOf(step);
+          const cube = document.createElement("article");
+          cube.className = "route-cube" + (routeFocus === index ? " is-on" : "");
+          cube.draggable = canEdit;
+          cube.addEventListener("dragstart", (event) => {
+            event.dataTransfer.setData("application/x-sed-step", String(index));
+            event.dataTransfer.effectAllowed = "move";
+          });
+          const bar = document.createElement("div");
+          bar.className = "route-cube-bar";
+          bar.style.background = paint.color;
+          const body = document.createElement("div");
+          body.className = "route-cube-body";
+          const typeName = document.createElement("div");
+          typeName.className = "route-cube-type";
+          typeName.textContent = paint.label;
+          typeName.style.color = routeMark(paint);
+          const caption = document.createElement("input");
+          caption.className = "route-cube-title";
+          caption.value = step.caption || "";
+          caption.placeholder = "Подпись";
+          caption.addEventListener("input", () => { step.caption = caption.value; });
+          caption.addEventListener("click", (event) => event.stopPropagation());
+          const meta = document.createElement("div");
+          meta.className = "route-cube-meta";
+          meta.textContent = (step.assignee_position || roleLabels[step.assignee_role] || step.assignee_role || "Роль") + " · " + routeHours(step.due_days ?? 2) + " ч.";
+          cube.dataset.idx = String(index);
+          body.append(typeName, caption, meta);
+          cube.append(bar, body);
+          if (canEdit) {
+            const del = document.createElement("button");
+            del.type = "button";
+            del.className = "route-cube-del";
+            del.textContent = "×";
+            del.title = "Удалить шаг";
+            del.addEventListener("click", (event) => {
+              event.stopPropagation();
+              routeDraft.steps.splice(index, 1);
+              if (routeFocus === index) routeFocus = -1;
+              else if (routeFocus > index) routeFocus -= 1;
+              mountRouteBoard(host, canEdit);
+            });
+            cube.append(del);
+          }
+          cube.addEventListener("click", (event) => {
+            event.stopPropagation();
+            routeFocus = routeFocus === index ? -1 : index;
+            mountRouteBoard(host, canEdit);
+          });
+          (step.blocking === false ? right : left).append(cube);
+        });
+        [left, right].forEach((zone) => {
+          const add = zone.querySelector(".route-add");
+          if (add) zone.append(add);
+        });
+        zones.append(left, right);
+        head.append(number);
+        if (canEdit && orders.length > 1) {
+          const removeStage = document.createElement("button");
+          removeStage.type = "button";
+          removeStage.className = "route-stage-drop";
+          removeStage.textContent = "Удалить этап";
+          removeStage.onclick = () => {
+            routeDraft.steps = (routeDraft.steps || []).filter((step) => Number(step.order_no) !== order);
+            routeDraft._stages = routeStageOrders().filter((n) => n !== order);
+            routeFocus = -1;
+            mountRouteBoard(host, canEdit);
+          };
+          stage.append(removeStage);
+        }
+        stage.append(head, zones);
+        if (routeStageOpen === order) stage.append(routeStageCheck(order, steps, host, canEdit));
+        host.append(stage);
+      });
+      placeRouteForm(host, canEdit);
+    }
+
+    function placeRouteForm(canvas, canEdit) {
+      const desk = canvas.closest(".route-desk");
+      if (!desk) return;
+      desk.querySelectorAll(".route-float, .route-links").forEach((node) => node.remove());
+      if (routeFocus < 0) return;
+      const cube = canvas.querySelector('.route-cube[data-idx="' + routeFocus + '"]');
+      const step = (routeDraft.steps || [])[routeFocus];
+      if (!cube || !step) return;
+      const form = routeAside(step, routeFocus, canvas, canEdit);
+      desk.append(form);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.classList.add("route-links");
+      desk.append(svg);
+      const draw = () => {
+        const deskBox = desk.getBoundingClientRect();
+        const cubeBox = cube.getBoundingClientRect();
+        const stageBox = cube.closest(".route-stage").getBoundingClientRect();
+        const formW = 292;
+        const gap = 28;
+        const viewRight = Math.min(desk.clientWidth, window.innerWidth - deskBox.left - 12);
+        const fitsRight = stageBox.right - deskBox.left + gap + formW <= viewRight;
+        let left = stageBox.right - deskBox.left + gap;
+        let top = Math.max(8, cubeBox.top - deskBox.top);
+        if (!fitsRight) {
+          left = cubeBox.left - deskBox.left;
+          if (left + formW > viewRight) left = Math.max(8, viewRight - formW);
+          top = stageBox.bottom - deskBox.top + gap;
+        }
+        form.style.left = left + "px";
+        form.style.top = top + "px";
+        const formBox = form.getBoundingClientRect();
+        const x = (value) => value - deskBox.left;
+        const y = (value) => value - deskBox.top;
+        svg.setAttribute("width", String(Math.max(desk.clientWidth, left + formW + 12)));
+        svg.setAttribute("height", String(Math.max(desk.clientHeight, formBox.bottom - deskBox.top + 8)));
+        const cardA = fitsRight ? [cubeBox.right, cubeBox.top] : [cubeBox.left, cubeBox.bottom];
+        const cardB = fitsRight ? [cubeBox.right, cubeBox.bottom] : [cubeBox.right, cubeBox.bottom];
+        const formA = fitsRight ? [formBox.left, formBox.top] : [formBox.left, formBox.top];
+        const formB = fitsRight ? [formBox.left, formBox.bottom] : [formBox.right, formBox.top];
+        [[cardA, formA], [cardB, formB]].forEach(([from, to]) => {
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("x1", String(x(from[0])));
+          line.setAttribute("y1", String(y(from[1])));
+          line.setAttribute("x2", String(x(to[0])));
+          line.setAttribute("y2", String(y(to[1])));
+          line.setAttribute("stroke", "#5c6170");
+          line.setAttribute("stroke-width", "1.5");
+          svg.append(line);
+        });
+      };
+      requestAnimationFrame(draw);
+    }
+
+    function routeStageCheck(order, steps, host, canEdit) {
+      const box = document.createElement("div");
+      box.className = "route-check";
+      steps.forEach((step) => {
+        if (Number(step.order_no) !== order) return;
+        const row = document.createElement("label");
+        const boxInput = document.createElement("input");
+        boxInput.type = "checkbox";
+        boxInput.checked = step.blocking !== false;
+        boxInput.disabled = !canEdit;
+        boxInput.addEventListener("change", () => {
+          step.blocking = boxInput.checked;
+          mountRouteBoard(host, canEdit);
+        });
+        row.append(boxInput, document.createTextNode(" " + (step.caption || routePaintOf(step).label)));
+        box.append(row);
+      });
+      return box;
+    }
+
+    function routeAside(step, index, host, canEdit) {
+      const aside = document.createElement("div");
+      aside.className = "route-float";
+      const roleLabel = document.createElement("label");
+      roleLabel.textContent = "Роль";
+      const role = document.createElement("select");
+      routeRoleCodes.forEach((code) => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = roleLabels[code] || code;
+        if (step.assignee_role === code) option.selected = true;
+        role.append(option);
+      });
+      role.disabled = !canEdit;
+      role.addEventListener("change", () => {
+        step.assignee_role = role.value;
+        mountRouteBoard(host, canEdit);
+      });
+      roleLabel.append(role);
+      const dayLabel = document.createElement("label");
+      dayLabel.textContent = "Срок, часов";
+      const days = document.createElement("input");
+      days.type = "number";
+      days.min = "0";
+      days.max = "480";
+      days.step = "1";
+      days.value = String(routeHours(step.due_days ?? 2));
+      days.disabled = !canEdit;
+      days.addEventListener("change", () => {
+        step.due_days = routeDaysFromHours(days.value);
+        mountRouteBoard(host, canEdit);
+      });
+      dayLabel.append(days);
+      const posLabel = document.createElement("label");
+      posLabel.textContent = "Должность";
+      const pos = document.createElement("input");
+      pos.value = step.assignee_position || "";
+      pos.placeholder = "Например, главный бухгалтер";
+      pos.setAttribute("list", "route-positions");
+      pos.disabled = !canEdit;
+      pos.addEventListener("change", () => {
+        step.assignee_position = pos.value.trim();
+        const people = directoryList.filter((item) => (item.position || "") === step.assignee_position);
+        if (people.length === 1) step.assignee_user_id = people[0].user_id;
+        mountRouteBoard(host, canEdit);
+      });
+      pos.addEventListener("click", (event) => event.stopPropagation());
+      posLabel.append(pos);
+      let positions = document.getElementById("route-positions");
+      if (!positions) {
+        positions = document.createElement("datalist");
+        positions.id = "route-positions";
+        document.body.append(positions);
+      }
+      positions.innerHTML = "";
+      [...new Set(directoryList.map((item) => item.position).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru")).forEach((title) => {
+        const option = document.createElement("option");
+        option.value = title;
+        positions.append(option);
+      });
+      const personLabel = document.createElement("label");
+      personLabel.textContent = "Сотрудник";
+      const person = document.createElement("select");
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "Не выбран";
+      person.append(empty);
+      directoryList.forEach((item) => {
+        const option = document.createElement("option");
+        option.value = item.user_id;
+        option.textContent = item.full_name;
+        if (step.assignee_user_id === item.user_id) option.selected = true;
+        person.append(option);
+      });
+      person.disabled = !canEdit;
+      const positionNeedle = (step.assignee_position || "").trim();
+      if (positionNeedle) {
+        [...person.options].forEach((option) => {
+          if (!option.value) return;
+          const personRow = directoryList.find((item) => item.user_id === option.value);
+          option.hidden = personRow && (personRow.position || "") !== positionNeedle && option.value !== step.assignee_user_id;
+        });
+      }
+      person.addEventListener("change", () => {
+        step.assignee_user_id = person.value;
+        const found = directoryList.find((item) => item.user_id === person.value);
+        if (found && found.position) step.assignee_position = found.position;
+        mountRouteBoard(host, canEdit);
+      });
+      personLabel.append(person);
+      const condLabel = document.createElement("label");
+      condLabel.textContent = "Условие";
+      const cond = document.createElement("select");
+      Object.entries(routeConditionLabels).forEach(([code, label]) => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = label;
+        if ((step.condition_rule || "") === code) option.selected = true;
+        cond.append(option);
+      });
+      cond.disabled = !canEdit;
+      cond.addEventListener("change", () => { step.condition_rule = cond.value; });
+      cond.title = "Шаг попадает в документ только если на карточке включён выбранный признак. «Всегда» оставляет шаг в каждом документе этого вида.";
+      condLabel.append(cond);
+      const condHint = document.createElement("div");
+      condHint.className = "route-face";
+      condHint.textContent = "Шаг попадает в документ, только если на карточке включён этот признак. «Всегда» — шаг есть у каждого документа этого вида.";
+      aside.append(roleLabel, posLabel, personLabel, dayLabel, condLabel, condHint);
+      if (step.is_affirmation) aside.append(routeSpawnEditor(step, canEdit));
+      return aside;
+    }
+
+    function routeSpawnEditor(step, canEdit) {
+      const wrap = document.createElement("div");
+      if (!step.spawns) step.spawns = [];
+      const paint = () => {
+        wrap.innerHTML = "";
+        const title = document.createElement("div");
+        title.className = "route-face";
+        title.textContent = "Создать";
+        wrap.append(title);
+        step.spawns.forEach((row, rowIndex) => {
+          const line = document.createElement("div");
+          line.className = "route-spawn-row";
+          const type = document.createElement("select");
+          const card = document.createElement("option");
+          card.value = "project_card";
+          card.textContent = "Карточка проекта";
+          if (row.target === "project_card") card.selected = true;
+          type.append(card);
+          routeCatalog.forEach((item) => {
+            const option = document.createElement("option");
+            option.value = item.type_code;
+            option.textContent = item.type_name;
+            if (row.target === item.type_code) option.selected = true;
+            type.append(option);
+          });
+          type.disabled = !canEdit;
+          type.addEventListener("change", () => { row.target = type.value; });
+          const who = document.createElement("select");
+          const none = document.createElement("option");
+          none.value = "";
+          none.textContent = "Сотрудник";
+          who.append(none);
+          directoryList.forEach((item) => {
+            const option = document.createElement("option");
+            option.value = item.user_id;
+            option.textContent = item.full_name;
+            if (row.author_user_id === item.user_id) option.selected = true;
+            who.append(option);
+          });
+          who.disabled = !canEdit;
+          who.addEventListener("change", () => { row.author_user_id = who.value; });
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "×";
+          remove.disabled = !canEdit;
+          remove.onclick = () => {
+            step.spawns.splice(rowIndex, 1);
+            paint();
+          };
+          line.append(type, who, remove);
+          wrap.append(line);
+        });
+        if (canEdit) {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.textContent = "Строка";
+          add.onclick = () => {
+            step.spawns.push({ target: "project_card", author_user_id: "" });
+            paint();
+          };
+          wrap.append(add);
+        }
+      };
+      paint();
+      return wrap;
+    }
+
+    const routeButtonKinds = [
+      ["approval", "Согласование"],
+      ["resolution", "Резолюция"],
+      ["review", "Проверка"],
+      ["signing", "Подписание"],
+      ["execution", "Исполнение"],
+      ["acknowledgment", "Ознакомление"]
+    ];
+    const routeButtonDecisions = {
+      approval: [["approve", "Шаг завершается"], ["return", "Вернуть на доработку"], ["reject", "Отклонить документ"]],
+      resolution: [["approve", "Шаг завершается"], ["return", "Снова на резолюцию"], ["reject", "Снова на резолюцию"]],
+      review: [["recommend", "Записать рекомендацию"], ["return", "Снова на резолюцию"], ["reject", "Снова на резолюцию"]],
+      signing: [["sign", "Подписать и идти дальше"], ["return", "Вернуть на доработку"], ["reject", "Отклонить документ"]],
+      execution: [["approve", "Сдать исполнение"], ["return", "Вернуть на доработку"]],
+      acknowledgment: [["ack", "Отметить ознакомление"]]
+    };
+    function buttonLogicText(kind, decision) {
+      const row = (routeButtonDecisions[kind] || []).find((item) => item[0] === decision);
+      return row ? row[1] : "";
+    }
+    function openTypeSettingsWindow(current, canManageType, canEditActions) {
+      if (!pdModal || !current || !current.id) return;
+      const box = pdModal.querySelector(".poka-dialog__box");
+      box.classList.remove("is-wide");
+      pdModal.querySelector("#pd-title").textContent = "Настройка типа · " + (current.type_name || "");
+      const body = pdModal.querySelector("#pd-body");
+      body.replaceChildren();
+      const typeRow = (profileData?.document_types || []).find((item) => item.code === current.type_code);
+      const saved = Array.isArray(typeRow?.actions) ? typeRow.actions.map((action) => ({ ...action })) : [];
+      const seenButtons = new Set();
+      const rows = saved.length ? saved : [];
+      if (!saved.length) {
+        for (const step of current.steps || []) {
+          for (const item of defaultDecisions(step.kind, step)) {
+            const key = step.kind + ":" + item.code;
+            if (seenButtons.has(key)) continue;
+            seenButtons.add(key);
+            rows.push({ label: item.label, kind: step.kind, decision: item.code, reason: Boolean(item.reason), primary: Boolean(item.primary) });
+          }
+        }
+      }
+      let nameInput = null;
+      if (canManageType) {
+        const nameLabel = document.createElement("label");
+        const nameTitle = document.createElement("span");
+        nameTitle.textContent = "Название вида";
+        nameInput = document.createElement("input");
+        nameInput.maxLength = 80;
+        nameInput.value = current.type_name || "";
+        nameLabel.append(nameTitle, nameInput);
+        body.append(nameLabel);
+      }
+      const lead = document.createElement("p");
+      lead.className = "muted";
+      lead.textContent = saved.length
+        ? "Эти кнопки стоят на документе вместо стандартных кнопок своего шага."
+        : "Сейчас на документе стандартные кнопки шагов. Сохраните список, чтобы заменить их для этого вида.";
+      body.append(lead);
+      const list = document.createElement("div");
+      list.className = "type-actions";
+      body.append(list);
+      const paint = () => {
+        list.replaceChildren();
+        rows.forEach((row, index) => {
+          const card = document.createElement("div");
+          card.className = "type-action";
+          const bar = document.createElement("i");
+          bar.className = "type-action-bar";
+          const head = document.createElement("div");
+          head.className = "type-action-caption";
+          const syncMark = () => {
+            const item = routePalette.find((entry) => entry.kind === kind.value && !entry.affirm) || routePalette[2];
+            bar.style.background = item.color;
+            head.textContent = item.label;
+            head.style.color = routeMark(item);
+          };
+          const captionLabel = document.createElement("label");
+          const captionName = document.createElement("span");
+          captionName.textContent = "Кнопка на документе";
+          const caption = document.createElement("input");
+          caption.maxLength = 40;
+          caption.value = row.label || "";
+          caption.disabled = !canEditActions;
+          caption.addEventListener("input", () => { row.label = caption.value; });
+          captionLabel.append(captionName, caption);
+          const kindLabel = document.createElement("label");
+          const kindName = document.createElement("span");
+          kindName.textContent = "Шаг";
+          const kind = document.createElement("select");
+          routeButtonKinds.forEach(([code, title]) => kind.append(new Option(title, code)));
+          kind.value = routeButtonDecisions[row.kind] ? row.kind : "approval";
+          kind.disabled = !canEditActions;
+          const decisionLabel = document.createElement("label");
+          const decisionName = document.createElement("span");
+          decisionName.textContent = "Логика";
+          const decision = document.createElement("select");
+          const logic = document.createElement("div");
+          logic.className = "muted type-logic";
+          const fillDecisions = () => {
+            const options = routeButtonDecisions[kind.value] || [];
+            decision.replaceChildren();
+            options.forEach(([code, title]) => decision.append(new Option(title, code)));
+            if (!options.some((item) => item[0] === row.decision)) row.decision = options[0][0];
+            decision.value = row.decision;
+            logic.textContent = buttonLogicText(kind.value, decision.value);
+          };
+          kind.addEventListener("change", () => {
+            row.kind = kind.value;
+            fillDecisions();
+            syncMark();
+          });
+          decision.addEventListener("change", () => {
+            row.decision = decision.value;
+            row.reason = row.decision === "return" || row.decision === "reject" || row.decision === "recommend";
+            reason.checked = row.reason;
+            reason.disabled = !canEditActions || row.reason;
+            logic.textContent = buttonLogicText(kind.value, decision.value);
+          });
+          decision.disabled = !canEditActions;
+          const reasonLabel = document.createElement("label");
+          const reasonName = document.createElement("span");
+          reasonName.textContent = "Спросить причину";
+          const reason = document.createElement("input");
+          reason.type = "checkbox";
+          reason.checked = Boolean(row.reason) || row.decision === "return" || row.decision === "reject" || row.decision === "recommend";
+          reason.disabled = !canEditActions || reason.checked && (row.decision === "return" || row.decision === "reject" || row.decision === "recommend");
+          reason.addEventListener("change", () => { row.reason = reason.checked; });
+          reasonLabel.append(reasonName, reason);
+          kindLabel.append(kindName, kind);
+          decisionLabel.append(decisionName, decision);
+          fillDecisions();
+          syncMark();
+          card.append(bar, head, captionLabel, kindLabel, decisionLabel, logic, reasonLabel);
+          if (canEditActions) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "type-action-del";
+            remove.textContent = "×";
+            remove.title = "Убрать кнопку";
+            remove.onclick = () => {
+              rows.splice(index, 1);
+              paint();
+            };
+            card.append(remove);
+          }
+          list.append(card);
+        });
+        if (!rows.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "Кнопок нет: на документе останутся стандартные кнопки шага.";
+          list.append(empty);
+        }
+      };
+      paint();
+      if (canEditActions) {
+        const add = document.createElement("button");
+        add.type = "button";
+        add.textContent = "Добавить кнопку";
+        add.onclick = () => {
+          rows.push({ label: "Новая кнопка", kind: "approval", decision: "approve", reason: false, primary: rows.length === 0 });
+          paint();
+        };
+        body.append(add);
+      }
+      const foot = pdModal.querySelector("#pd-foot");
+      const closeEls = pdModal.querySelectorAll("[data-pd-close]");
+      const onKey = (ev) => { if (ev.key === "Escape") closeTypeSettings(); };
+      function closeTypeSettings() {
+        pdModal.hidden = true;
+        document.body.classList.remove("wvc-modal-open");
+        document.removeEventListener("keydown", onKey);
+        closeEls.forEach((el) => el.removeEventListener("click", closeTypeSettings));
+      }
+      foot.replaceChildren(actionBtn("Закрыть", closeTypeSettings));
+      if (canManageType) {
+        foot.append(actionBtn("Удалить вид", async () => {
+          if (!window.confirm("Удалить тип «" + ((nameInput && nameInput.value.trim()) || current.type_name || "") + "»?")) return;
+          await api("/v1/route-templates/" + current.id, "DELETE");
+          routeCatalog = (await api("/v1/route-templates")).items || [];
+          routeDraft = routeCatalog.length ? structuredClone(routeCatalog[0]) : null;
+          routeFocus = -1;
+          routeStageOpen = 0;
+          profileData = await api("/v1/profile");
+          closeTypeSettings();
+          showError("");
+          await renderRouteTemplatesPage();
+        }, "danger"));
+      }
+      if (canEditActions) {
+        foot.append(actionBtn("Сохранить", async () => {
+          const actions = rows.map((row, index) => ({
+            label: (row.label || "").trim(),
+            kind: row.kind,
+            decision: row.decision,
+            reason: Boolean(row.reason) || row.decision === "return" || row.decision === "reject" || row.decision === "recommend",
+            primary: rows.findIndex((item) => item.kind === row.kind) === index
+          })).filter((row) => row.label);
+          const payload = { actions };
+          if (nameInput) payload.name = nameInput.value.trim();
+          const savedTemplate = await api("/v1/route-templates/" + current.id, "PATCH", payload);
+          if (savedTemplate && savedTemplate.id) {
+            routeCatalog = routeCatalog.map((item) => item.id === savedTemplate.id ? savedTemplate : item);
+            routeDraft = structuredClone(savedTemplate);
+          }
+          profileData = await api("/v1/profile");
+          closeTypeSettings();
+          showError("");
+          await renderRouteTemplatesPage();
+        }, "primary"));
+      }
+      closeEls.forEach((el) => el.addEventListener("click", closeTypeSettings));
+      document.addEventListener("keydown", onKey);
+      pdModal.hidden = false;
+      document.body.classList.add("wvc-modal-open");
     }
 
     async function renderRouteTemplatesPage() {
@@ -7671,67 +8331,155 @@
       }
       if (!routeCatalog.length) routeCatalog = (await api("/v1/route-templates")).items || [];
       if (!routeDraft && routeCatalog.length) routeDraft = structuredClone(routeCatalog[0]);
-      const current = routeDraft || { id: "", type_name: "", basis: "", created_by: "", steps: [] };
+      const current = routeDraft || { id: "", type_name: "", created_by: "", steps: [] };
+      if (!current.steps) current.steps = [];
       const canEditTemplate = roles.includes("clerk") || roles.includes("admin") || (roles.includes("manager") && current.created_by === meId);
+      const canCreateProcess = roles.includes("clerk") || roles.includes("admin") || roles.includes("manager");
       const choices = routeCatalog.map((item) => `<option value="${esc(item.id)}" ${item.id === current.id ? "selected" : ""}>${esc(item.type_name)}</option>`).join("");
       root.innerHTML = `
         <h1 class="page-title">Маршруты</h1>
         <p class="page-lead muted">${canEditTemplate
-          ? "Одинаковый номер этапа и номер группы означают параллельные проверки. Стандартные и обязательные шаги менять нельзя."
+          ? "Номер слева — этап. Слева обязательные шаги, справа необязательные: они идут рядом и следующий этап не держат. Цвет справа — тип."
           : "Системные и чужие шаблоны просматриваются только для чтения. Изменять их может канцелярия."}</p>
         <div class="panel">
           <div class="row"><label>Вид <select id="route-pick">${choices}</select></label></div>
-          <p>${esc(current.basis || "")}</p>
-          <table><thead><tr><th>Этап</th><th>Группа</th><th>Шаг</th><th>Подпись</th><th>Роль</th><th>Дней</th><th>Ждёт</th><th></th></tr></thead>
-          <tbody id="route-steps">${(current.steps || []).map(routeStepRow).join("")}</tbody></table>
+          <div class="route-desk">
+            <div class="route-canvas" id="route-canvas"></div>
+            <div class="route-legend" id="route-legend"></div>
+          </div>
+          ${canEditTemplate ? `<div class="route-trash" id="route-trash">Сбросить кубик сюда, чтобы убрать</div>` : ""}
           <div class="row" id="route-tpl-btns" style="margin-top:12px">
-            ${canEditTemplate ? `<button type="button" id="route-add">Добавить шаг</button><button class="primary" type="button" id="route-save">Сохранить шаблон</button>` : ""}
+            ${canEditTemplate ? `<button type="button" id="route-add-stage">Добавить этап</button><button class="primary" type="button" id="route-save">Сохранить шаблон</button>` : ""}
           </div>
         </div>`;
+      const legend = root.querySelector("#route-legend");
+      const legendHead = document.createElement("div");
+      legendHead.className = "route-legend-head";
+      const legendTitle = document.createElement("div");
+      legendTitle.className = "route-legend-title";
+      legendTitle.textContent = "Тип";
+      legendHead.append(legendTitle);
+      const legendActions = document.createElement("div");
+      legendActions.className = "route-legend-actions";
+      const settingsBtn = document.createElement("button");
+      settingsBtn.type = "button";
+      settingsBtn.id = "route-type-settings";
+      settingsBtn.textContent = "Настройка";
+      legendActions.append(settingsBtn);
+      if (canCreateProcess) {
+        const newTypeBtn = document.createElement("button");
+        newTypeBtn.type = "button";
+        newTypeBtn.id = "route-new-type";
+        newTypeBtn.textContent = "Новый тип";
+        legendActions.append(newTypeBtn);
+      }
+      legendHead.append(legendActions);
+      legend.append(legendHead);
+      const customType = String(current.type_code || "").startsWith("процесс_");
+      const canManageType = customType && (roles.includes("clerk") || roles.includes("admin") || (roles.includes("manager") && current.created_by === meId));
+      const canEditActions = roles.includes("clerk") || roles.includes("admin") || canManageType;
+      settingsBtn.onclick = () => openTypeSettingsWindow(current, canManageType, canEditActions);
+      routePalette.forEach((item) => {
+        const swatch = document.createElement("button");
+        swatch.type = "button";
+        swatch.className = "route-swatch" + (routePaint.kind === item.kind && Boolean(routePaint.affirm) === Boolean(item.affirm) ? " is-on" : "");
+        const dot = document.createElement("i");
+        dot.style.background = item.color;
+        swatch.append(dot, document.createTextNode(item.label));
+        swatch.draggable = canEditTemplate;
+        swatch.onclick = () => {
+          routePaint = item;
+          mountRouteBoard(root.querySelector("#route-canvas"), canEditTemplate);
+          legend.querySelectorAll(".route-swatch").forEach((node) => node.classList.remove("is-on"));
+          swatch.classList.add("is-on");
+        };
+        swatch.addEventListener("dragstart", (event) => {
+          event.dataTransfer.setData("application/x-sed-paint", JSON.stringify({ kind: item.kind, affirm: item.affirm, label: item.label, color: item.color, ink: item.ink }));
+        });
+        legend.append(swatch);
+      });
+      const canvas = root.querySelector("#route-canvas");
+      mountRouteBoard(canvas, canEditTemplate);
+      const addStage = root.querySelector("#route-add-stage");
+      if (addStage) {
+        addStage.onclick = () => {
+          const orders = routeStageOrders();
+          routeDraft._stages = [...orders, Math.max(...orders) + 1];
+          mountRouteBoard(canvas, canEditTemplate);
+        };
+      }
+      const trash = root.querySelector("#route-trash");
+      if (trash) {
+        trash.addEventListener("dragover", (event) => event.preventDefault());
+        trash.addEventListener("drop", (event) => {
+          event.preventDefault();
+          const from = event.dataTransfer.getData("application/x-sed-step");
+          if (from === "") return;
+          routeDraft.steps.splice(Number(from), 1);
+          routeFocus = -1;
+          mountRouteBoard(canvas, canEditTemplate);
+        });
+      }
+      const newTypeBtn = root.querySelector("#route-new-type");
+      if (newTypeBtn) {
+        newTypeBtn.onclick = () => {
+          if (root.querySelector("#route-new-name")) return;
+          const box = document.createElement("div");
+          box.className = "route-new-type";
+          const label = document.createElement("label");
+          label.textContent = "Название типа";
+          const input = document.createElement("input");
+          input.id = "route-new-name";
+          input.maxLength = 80;
+          input.placeholder = "Например, служебная проверка";
+          const go = document.createElement("button");
+          go.type = "button";
+          go.className = "primary";
+          go.textContent = "Создать";
+          label.append(input);
+          box.append(label, go);
+          legendHead.after(box);
+          input.focus();
+          const submit = async () => {
+            const name = input.value.trim();
+            if (!name) return;
+            go.disabled = true;
+            try {
+              const saved = await api("/v1/route-templates", "POST", { name });
+              routeCatalog = (await api("/v1/route-templates")).items || [];
+              routeDraft = structuredClone(routeCatalog.find((item) => item.id === saved.id) || saved);
+              routeFocus = -1;
+              routeStageOpen = 0;
+              profileData = await api("/v1/profile");
+              showError("");
+              await renderRouteTemplatesPage();
+            } catch (err) {
+              showError(err.message);
+              go.disabled = false;
+            }
+          };
+          go.onclick = () => { submit(); };
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") submit();
+          });
+        };
+      }
       root.querySelector("#route-pick").onchange = () => {
         const id = root.querySelector("#route-pick").value;
         routeDraft = structuredClone(routeCatalog.find((item) => item.id === id) || null);
+        routeFocus = -1;
+        routeStageOpen = 0;
         renderRouteTemplatesPage();
       };
-      const addStepBtn = root.querySelector("#route-add");
-      if (addStepBtn) {
-        addStepBtn.onclick = () => {
-          routeDraft.steps = readRouteDraft();
-          const last = routeDraft.steps[routeDraft.steps.length - 1];
-          routeDraft.steps.push({ order_no: (last?.order_no || 0) + 1, parallel_group: null, kind: "approval", caption: "", assignee_role: "approver", due_days: 2, blocking: true });
-          renderRouteTemplatesPage();
-        };
-      }
-      if (canEditTemplate) {
-        appendStandardDeptButtons(root.querySelector("#route-tpl-btns"), (preset) => {
-          routeDraft.steps = readRouteDraft();
-          const last = routeDraft.steps[routeDraft.steps.length - 1];
-          routeDraft.steps.push({
-            order_no: (last?.order_no || 0) + 1,
-            parallel_group: null,
-            kind: preset.kind || "approval",
-            caption: preset.caption || preset.label,
-            assignee_role: preset.assignee_role || "approver",
-            due_days: preset.due_days || 2,
-            blocking: true,
-            is_standard_locked: true
-          });
-          renderRouteTemplatesPage();
-        });
-      }
-      root.querySelectorAll("[data-drop]").forEach((btn) => {
-        btn.onclick = () => {
-          const steps = readRouteDraft();
-          steps.splice(Number(btn.dataset.drop), 1);
-          routeDraft.steps = steps;
-          renderRouteTemplatesPage();
-        };
-      });
       const saveTplBtn = root.querySelector("#route-save");
       if (saveTplBtn) {
         saveTplBtn.onclick = async () => {
           try {
-            const saved = await api("/v1/route-templates/" + current.id, "PUT", { steps: readRouteDraft() });
+            const steps = (routeDraft.steps || []).map((step) => ({
+              ...step,
+              spawns: (step.spawns || []).filter((row) => row.target && row.author_user_id)
+            }));
+            const saved = await api("/v1/route-templates/" + current.id, "PUT", { steps });
             routeCatalog = routeCatalog.map((item) => item.id === saved.id ? saved : item);
             routeDraft = structuredClone(saved);
             showError("");
@@ -7741,40 +8489,248 @@
       }
     }
 
+    function mountDepartmentMap(host, map, opts) {
+      const canArrange = Boolean(opts && opts.canArrange);
+      const canViewAll = Boolean(opts && opts.canViewAll);
+      const expanded = new Set();
+      const chainOf = (code) => {
+        const chain = [];
+        const seen = new Set();
+        let cursor = code;
+        while (cursor && map.depts.has(cursor) && !seen.has(cursor)) {
+          seen.add(cursor);
+          chain.push(map.depts.get(cursor));
+          cursor = map.depts.get(cursor).parent || "";
+        }
+        chain.reverse();
+        return chain;
+      };
+      const kidsOf = (code) => [...(map.children.get(code) || [])].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ru"));
+      const paint = () => {
+        host.innerHTML = "";
+        const tree = document.createElement("div");
+        tree.className = "dir-tree";
+        const paintGuides = (parent, ancestorLines, isLast, isRoot) => {
+          ancestorLines.forEach((cont) => {
+            const mark = document.createElement("i");
+            mark.className = "dir-guide" + (cont ? " line" : "");
+            parent.append(mark);
+          });
+          if (ancestorLines.length || !isRoot) {
+            const elbow = document.createElement("i");
+            elbow.className = "dir-guide elbow" + (isLast ? " last" : "");
+            parent.append(elbow);
+          }
+        };
+        const paintNode = (dept, ancestorLines, isLast, isRoot) => {
+          const kids = kidsOf(dept.code);
+          const open = expanded.has(dept.code);
+          const mine = dept.code === map.mineCode;
+          const canSeePeople = canViewAll || mine;
+          const canOpen = kids.length > 0 || (canSeePeople && dept.people.length > 0);
+          const people = canSeePeople && open
+            ? [...dept.people].sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "ru"))
+            : [];
+          const row = document.createElement("div");
+          row.className = "dir-row is-link" + (mine ? " now" : "");
+          row.dataset.code = dept.code;
+          row.tabIndex = 0;
+          if (canArrange) row.draggable = true;
+          const guides = document.createElement("span");
+          guides.className = "dir-guides";
+          paintGuides(guides, ancestorLines, isLast, isRoot);
+          const icon = document.createElement("span");
+          icon.className = "dir-ico nf";
+          icon.textContent = canOpen ? (open ? "\uf07c" : "\uf07b") : "\uf07b";
+          const name = document.createElement("span");
+          name.className = "dir-name";
+          name.textContent = dept.name || "";
+          const meta = document.createElement("span");
+          meta.className = "dir-meta";
+          const bits = [];
+          if (mine) bits.push("ваш отдел");
+          if (kids.length && !open) bits.push(String(kids.length));
+          if (canSeePeople && dept.people.length && !open) bits.push(dept.people.length + " сотр.");
+          if (dept.manualParent && map.depts.has(dept.manualParent)) bits.push("связь: " + (map.depts.get(dept.manualParent).name || ""));
+          meta.textContent = bits.join(" · ");
+          row.append(guides, icon, name, meta);
+          const toggle = () => {
+            if (!canOpen) return;
+            if (open) expanded.delete(dept.code);
+            else expanded.add(dept.code);
+            paint();
+            const again = host.querySelector(`.dir-row[data-code="${CSS.escape(dept.code)}"]`);
+            if (again) again.focus();
+          };
+          row.addEventListener("click", toggle);
+          row.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            toggle();
+          });
+          if (canArrange) {
+            row.addEventListener("dragstart", (ev) => {
+              row.dataset.dragged = "1";
+              ev.dataTransfer.setData("text/plain", dept.code);
+              ev.dataTransfer.effectAllowed = "move";
+            });
+            row.addEventListener("dragover", (ev) => {
+              ev.preventDefault();
+              row.classList.add("is-drop");
+            });
+            row.addEventListener("dragleave", () => row.classList.remove("is-drop"));
+            row.addEventListener("drop", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              row.classList.remove("is-drop");
+              linkDepartments(ev.dataTransfer.getData("text/plain"), dept.code).catch((err) => showError(err.message));
+            });
+            row.addEventListener("click", (ev) => {
+              if (row.dataset.dragged === "1") {
+                row.dataset.dragged = "";
+                ev.stopImmediatePropagation();
+              }
+            }, true);
+          }
+          tree.append(row);
+          const nextLines = (ancestorLines.length || !isRoot) ? ancestorLines.concat([!isLast]) : [];
+          people.forEach((person, index) => {
+            const staff = document.createElement("div");
+            staff.className = "dir-row";
+            const staffGuides = document.createElement("span");
+            staffGuides.className = "dir-guides";
+            const staffLast = index === people.length - 1 && !kids.length;
+            paintGuides(staffGuides, nextLines, staffLast, false);
+            const staffIcon = document.createElement("span");
+            staffIcon.className = "dir-ico nf is-person";
+            staffIcon.textContent = "\uf007";
+            const staffName = document.createElement("span");
+            staffName.className = "dir-name";
+            staffName.textContent = person.full_name || "";
+            const staffMeta = document.createElement("span");
+            staffMeta.className = "dir-meta";
+            staffMeta.textContent = person.position || "";
+            staff.append(staffGuides, staffIcon, staffName, staffMeta);
+            tree.append(staff);
+          });
+          if (!open) return;
+          kids.forEach((child, index) => paintNode(child, nextLines, index === kids.length - 1, false));
+        };
+        const roots = map.roots.length ? map.roots : [...map.depts.values()].filter((dept) => !dept.parent);
+        roots.forEach((dept, index) => paintNode(dept, [], index === roots.length - 1, true));
+        host.append(tree);
+      };
+      const linkDepartments = async (childCode, parentCode) => {
+        if (!canArrange || !childCode || !parentCode || childCode === parentCode) return;
+        if (departmentReportsTo(map, parentCode, childCode)) throw new Error("Нельзя подчинить отдел своему подотделу");
+        const child = map.depts.get(childCode);
+        const parent = map.depts.get(parentCode);
+        if (!child || !parent) return;
+        const box = document.createElement("div");
+        box.innerHTML = `<p>Записать связь: <strong>${esc(child.name)}</strong> относится к <strong>${esc(parent.name)}</strong>.</p><p class="muted">Дерево подразделений от этого не меняется. Сотрудники остаются в своих отделах.</p>`;
+        const ok = await openConfirmDialog({ title: "Связь отделов", bodyNode: box, confirmLabel: "Записать", cancelLabel: "Отмена" });
+        if (!ok) return;
+        const saved = await api("/v1/department-links", "PUT", { department_code: childCode, parent_code: parentCode });
+        const byChild = new Map((saved.items || []).map((item) => [item.department_code, item.parent_code]));
+        for (const dept of map.depts.values()) {
+          const extra = byChild.get(dept.code);
+          dept.manualParent = extra && map.depts.has(extra) && extra !== dept.code ? extra : "";
+        }
+        paint();
+      };
+      host.showDepartment = (code) => {
+        if (!map.depts.has(code)) return;
+        for (const dept of chainOf(code)) expanded.add(dept.code);
+        paint();
+        const row = host.querySelector(`.dir-row[data-code="${CSS.escape(code)}"]`);
+        if (row) row.scrollIntoView({ block: "nearest" });
+      };
+      const start = map.mineCode && map.depts.has(map.mineCode) ? map.mineCode : (map.roots[0]?.code || "");
+      if (!start) {
+        host.innerHTML = `<p class="muted">Подразделения ещё не загрузились.</p>`;
+        return;
+      }
+      for (const dept of chainOf(start)) expanded.add(dept.code);
+      if (map.mineCode && map.depts.has(map.mineCode)) expanded.delete(map.mineCode);
+      paint();
+    }
+
     async function renderProfilePage() {
       const u = profileData.user;
       const deps = await api("/v1/deputies");
+      const items = deps.items || [];
+      const me = u.user_id;
+      const person = (id) => directoryMap[id] || id || "—";
       const root = document.querySelector("#view-root");
       root.innerHTML = `
         <div class="panel">
-          <h2>Профиль должности</h2>
+          <h2>Профиль</h2>
           <div class="banner"><strong>${esc(u.full_name)}</strong> — ${esc(u.position)} · ${esc(u.department_name)} (${esc(u.organization_code)})<br>Роли: ${(u.roles || []).map((r) => `<span class="pill">${esc(roleLabels[r] || r)}</span>`).join(" ")}</div>
-          <h3>${seesFormStatus() ? "Виды документов и печатные формы" : "Виды документов"}</h3>
-          <p class="form-legend">${seesFormStatus() ? formStatusLegend() : contourLegend()}</p>
-          <table id="prof-types"><thead><tr><th>Вид</th><th>Реестр</th><th>Создание</th><th>${seesFormStatus() ? "Печатная форма" : "Контур"}</th></tr></thead><tbody>${(profileData.document_types || []).map((t) => {
-            const contour = contourOfType(t);
-            const last = seesFormStatus()
-              ? `${formPill(t.code)} <span class="muted">${esc(t.print_form_name || t.print_form_note || "")}</span>`
-              : contourPill(contour);
-            return `<tr class="${typeMarkClass(t)}"><td data-sort="${esc(t.name)}">${esc(t.name)}</td><td data-sort="${esc(t.stream_kind)}">${esc(t.stream_kind)}</td><td data-sort="${t.can_create ? "1" : "0"}">${t.can_create ? "Да" : "Нет"}</td><td data-sort="${esc(seesFormStatus() ? (t.print_form_status || "") : contour)}">${last}</td></tr>`;
-          }).join("")}</tbody></table>
-          <h3>Серверные замещения</h3>
-          <div id="prof-deps"></div>
+          <h3>Замещения</h3>
+          <h3>Кого замещаете вы</h3>
+          <div id="dep-mine"></div>
+          <h3>Кто замещает вас</h3>
+          <div id="dep-me"></div>
+          <h3>Все замещения</h3>
+          <div id="dep-all"></div>
         </div>
       `;
-      enableTableSort(root.querySelector("#prof-types"));
-      const db = root.querySelector("#prof-deps");
-      for (const d of deps.items || []) {
-        const p = document.createElement("p");
-        p.innerHTML = `${esc(directoryMap[d.user_id] || d.user_id)} -> <strong>${esc(directoryMap[d.deputy_user_id] || d.deputy_user_id)}</strong> (${d.valid_from}..${d.valid_to}) <span class="pill">${d.active ? "Активно" : "Отключено"}</span> `;
-        if (d.active) p.append(actionBtn("Отключить", async () => { await api("/v1/deputies/" + d.id + "/deactivate", "POST", {}); await renderProfilePage(); }));
-        db.append(p);
-      }
+      const fill = (host, rows, columns) => {
+        if (!rows.length) {
+          host.innerHTML = `<p class="muted">Нет записей.</p>`;
+          return;
+        }
+        const table = document.createElement("table");
+        table.innerHTML = `<thead><tr>${columns.map((col) => `<th>${esc(col.title)}</th>`).join("")}<th></th></tr></thead><tbody></tbody>`;
+        const body = table.querySelector("tbody");
+        for (const row of rows) {
+          const tr = document.createElement("tr");
+          columns.forEach((col) => {
+            const td = document.createElement("td");
+            const value = col.value(row);
+            td.dataset.sort = value;
+            td.textContent = value;
+            tr.append(td);
+          });
+          const action = document.createElement("td");
+          if (row.active) {
+            action.append(actionBtn("Отключить", async () => {
+              await api("/v1/deputies/" + row.id + "/deactivate", "POST", {});
+              await renderProfilePage();
+            }));
+          }
+          tr.append(action);
+          body.append(tr);
+        }
+        host.replaceChildren(table);
+        enableTableSort(table);
+      };
+      const period = (row) => `${row.valid_from || ""} — ${row.valid_to || ""}`;
+      const state = (row) => row.active ? "Активно" : "Отключено";
+      fill(root.querySelector("#dep-mine"), items.filter((row) => row.deputy_user_id === me), [
+        { title: "Кого замещаете", value: (row) => person(row.user_id) },
+        { title: "Период", value: period },
+        { title: "Статус", value: state }
+      ]);
+      fill(root.querySelector("#dep-me"), items.filter((row) => row.user_id === me), [
+        { title: "Кто замещает", value: (row) => person(row.deputy_user_id) },
+        { title: "Период", value: period },
+        { title: "Статус", value: state }
+      ]);
+      fill(root.querySelector("#dep-all"), items, [
+        { title: "Кого замещают", value: (row) => person(row.user_id) },
+        { title: "Кто замещает", value: (row) => person(row.deputy_user_id) },
+        { title: "Период", value: period },
+        { title: "Статус", value: state }
+      ]);
     }
 
     function typesForPlace(opts) {
       const all = (profileData?.document_types || []).filter((t) => userCanCreateType(t) && (!opts?.domain || canCreateInDomain(t.code, opts.domain)));
       if (!opts) return all;
+      if (opts.domain === "проекты") {
+        return all.filter((t) => projectTypeCodes.has(t.code));
+      }
       if (opts.domain === "кадры") {
         return all.filter((t) => hrContourTypeCodes.has(t.code) || t.stream_kind === "личный_состав");
       }
@@ -8328,8 +9284,16 @@
                     <div id="c-service-wrap" class="f"><label><span>Служба <span class="req" data-req="service_name">*</span></span>
                       <select id="c-service">
                         <option value="">—</option>
+                        <option value="Сопровождение 1С">Сопровождение 1С</option>
+                        <option value="АХО">АХО</option>
+                        <option value="Реклама и PR">Реклама и PR</option>
+                        <option value="Служба развития">Служба развития</option>
+                        <option value="Обучение">Обучение</option>
+                        <option value="Номенклатура">Номенклатура</option>
+                        <option value="Потребность рынка">Потребность рынка</option>
+                        <option value="Предложение по улучшению">Предложение по улучшению</option>
+                        <option value="Лист проблем">Лист проблем</option>
                         <option value="ИТ-поддержка">ИТ-поддержка</option>
-                        <option value="АХО и эксплуатация">АХО и эксплуатация</option>
                         <option value="Служба персонала">Служба персонала</option>
                         <option value="Отдел закупок">Отдел закупок</option>
                         <option value="Канцелярия">Канцелярия</option>
@@ -8345,7 +9309,13 @@
                   </div>
                 </section>
 
-                <label class="lead" id="c-title-wrap" style="margin-top:14px;"><span>Заголовок <span class="req" data-req="title">*</span></span> <input id="c-title"></label>
+                <label class="lead" id="c-title-wrap" data-wire="title" style="margin-top:14px;"><span><span id="c-title-lbl">Заголовок</span> <span class="req" data-req="title">*</span></span> <input id="c-title"></label>
+
+                <section id="c-npo" hidden>
+                  <h3>Поля бланка</h3>
+                  <p class="muted" id="c-npo-formcode" style="margin-top:0;"></p>
+                  <div class="row" id="c-npo-fields"></div>
+                </section>
 
                 <section>
                   <h3>Реквизиты и текст</h3>
@@ -8359,6 +9329,7 @@
                     <option value="кб">Конструкторское бюро</option>
                     <option value="качество">Служба качества</option>
                       <option value="кадры">Кадры</option>
+                      <option value="проекты">Проекты</option>
                   </select>
                   </div>
                   <div class="row">
@@ -8372,7 +9343,66 @@
                     <label id="c-amount-wrap" class="f">Сумма <input id="c-amount" type="number" step="0.01"></label>
                     <label id="c-period-start-wrap" class="f" hidden><span id="c-period-start-lbl">Дата начала</span> <input id="c-period-start" type="date"></label>
                     <label id="c-period-end-wrap" class="f" hidden>Дата окончания <input id="c-period-end" type="date"></label>
-                    <label class="wide" id="c-body-wrap"><span>Краткое описание <span class="req" data-req="body">*</span></span> <textarea id="c-body"></textarea></label>
+                    <label class="wide" id="c-body-wrap" data-wire="body"><span><span id="c-body-lbl">Краткое описание</span> <span class="req" data-req="body">*</span></span> <textarea id="c-body"></textarea></label>
+              </div>
+            </section>
+
+            <section id="c-picture" hidden>
+              <h3>Параметр и блоки</h3>
+              <p class="muted" id="c-picture-hint" style="margin-top:0;"></p>
+              <div class="row">
+                <label id="c-stamp-wrap" class="f">Гриф
+                  <input id="c-stamp">
+                </label>
+                <label id="c-memo-wrap" class="f">Тема записки
+                  <select id="c-memo-theme">
+                    <option value="">Общая</option>
+                    <option value="совещание">Совещание</option>
+                    <option value="тендер">Тендер</option>
+                    <option value="изменение цен">Изменение цен</option>
+                    <option value="архив">Выдача из архива</option>
+                    <option value="договор ГПХ">Договор ГПХ</option>
+                  </select>
+                </label>
+                <label id="c-band-c-wrap" class="f">Дополнительный блок
+                  <select id="c-band-c">
+                    <option value="">Нет</option>
+                    <option value="командировка">Командировка</option>
+                    <option value="субподряд">Субподряд</option>
+                    <option value="учётные записи">Учётные записи</option>
+                    <option value="тендер">Тендер</option>
+                    <option value="изменение цен">Изменение цен</option>
+                    <option value="выдача из архива">Выдача из архива</option>
+                  </select>
+                </label>
+                <label id="c-card-title-wrap" class="f">Карточка проекта <input id="c-card-title" placeholder="название, без маршрута"></label>
+                <label id="c-bonus-wrap" class="wide">Состав премии <textarea id="c-bonus-people" rows="3" placeholder="ФИО, процент, сумма"></textarea></label>
+                <div id="c-web-accounts" class="wide" hidden>
+                  <span style="display:block; margin-bottom:4px;">Учётные записи</span>
+                  <label><input type="checkbox" value="ERP"> ERP</label>
+                  <label><input type="checkbox" value="Web"> Web</label>
+                  <label><input type="checkbox" value="УПП"> УПП</label>
+                  <label><input type="checkbox" value="PM"> PM</label>
+                  <label><input type="checkbox" value="PLM"> PLM</label>
+                  <label><input type="checkbox" value="ЗУП"> ЗУП</label>
+                  <label><input type="checkbox" value="AL"> AL</label>
+                </div>
+                <label id="c-res-wrap" class="f">Ресурс минипроекта <input id="c-res-person" placeholder="сотрудник"></label>
+                <label id="c-res-hours-wrap" class="f">Часы <input id="c-res-hours" type="number" step="0.5"></label>
+                <label id="c-res-money-wrap" class="f">Сумма ресурса <input id="c-res-money" type="number" step="0.01"></label>
+                <div id="c-checklist" class="wide" hidden></div>
+              </div>
+              <div class="row" id="c-flag-row">
+                <label><input type="checkbox" id="c-flag-funding"> Есть финансирование</label>
+                <label><input type="checkbox" id="c-flag-portfolio"> В портфеле</label>
+                <label><input type="checkbox" id="c-flag-reserve"> Есть резерв</label>
+                <label><input type="checkbox" id="c-flag-budget"> Бюджет меняется</label>
+                <label><input type="checkbox" id="c-flag-mini"> Минипроект</label>
+                <label><input type="checkbox" id="c-flag-quality"> Испытания</label>
+                <label><input type="checkbox" id="c-flag-production"> Передача в производство</label>
+                <label><input type="checkbox" id="c-flag-sales"> Новый продукт или внешний заказ</label>
+                <label><input type="checkbox" id="c-flag-psd"> Нужно согласование ПСД</label>
+                <label><input type="checkbox" id="c-typical"> Индивидуальное соглашение к типовому</label>
               </div>
             </section>
 
@@ -8935,6 +9965,7 @@
             star.hidden = star.dataset.req !== "title";
           });
           paintCreateRoute();
+          syncPictureBands();
           return;
         }
         const vis = visibleFieldsForType(t.code, null);
@@ -8998,19 +10029,220 @@
           if (primarySource.importance) root.querySelector("#c-importance").value = primarySource.importance;
         }
         paintCreateRoute();
+        syncPictureBands();
       };
+
+      const syncPictureBands = () => {
+        const sec = root.querySelector("#c-picture");
+        if (!sec) return;
+        const code = selected || "";
+        const service = root.querySelector("#c-service")?.value || "";
+        const subtype = root.querySelector("#c-subtype")?.value || "";
+        const theme = root.querySelector("#c-memo-theme")?.value || "";
+        const project = projectTypeCodes.has(code);
+        const memo = code === "служебная_записка";
+        const request = code === "заявка";
+        const bonus = code === "приказ" && subtype === "премирование";
+        const addendum = code === "допсоглашение";
+        const agreement = code === "договор";
+        const stamp = project || memo || code === "приказ" || code === "распоряжение" || code === "входящий" || code === "исходящий";
+        sec.hidden = !(stamp || memo || request || bonus || addendum || agreement || project);
+        const show = (id, on) => {
+          const el = root.querySelector(id);
+          if (el) el.hidden = !on;
+        };
+        show("#c-stamp-wrap", stamp);
+        show("#c-memo-wrap", memo);
+        show("#c-band-c-wrap", memo || request);
+        show("#c-card-title-wrap", project);
+        show("#c-bonus-wrap", bonus);
+        show("#c-web-accounts", request && service === "Сопровождение 1С");
+        show("#c-res-wrap", project);
+        show("#c-res-hours-wrap", project);
+        show("#c-res-money-wrap", project);
+        const checkHost = root.querySelector("#c-checklist");
+        if (checkHost) {
+          checkHost.hidden = !project;
+          if (project) renderCreateChecklist(code === "акт_проекта" ? "finish" : "start");
+        }
+        const flagRow = root.querySelector("#c-flag-row");
+        if (flagRow) {
+          const flags = {
+            "#c-flag-funding": project,
+            "#c-flag-portfolio": code === "приказ_о_начале",
+            "#c-flag-reserve": code === "бддс",
+            "#c-flag-budget": code === "приказ_об_изменении",
+            "#c-flag-mini": project,
+            "#c-flag-quality": code === "акт_проекта",
+            "#c-flag-production": code === "акт_проекта",
+            "#c-flag-sales": code === "акт_проекта",
+            "#c-flag-psd": code === "акт_проекта",
+            "#c-typical": agreement
+          };
+          for (const [id, on] of Object.entries(flags)) {
+            const input = root.querySelector(id);
+            const label = input?.closest("label");
+            if (label) label.hidden = !on;
+          }
+          flagRow.hidden = !Object.values(flags).some(Boolean);
+        }
+        const npoKind = npoKindOf(code);
+        const npoHost = root.querySelector("#c-npo-fields");
+        const npoSec = root.querySelector("#c-npo");
+        if (npoSec && npoHost) {
+          npoSec.hidden = !npoKind;
+          if (!npoKind) {
+            npoHost.dataset.kind = "";
+            npoHost.replaceChildren();
+          } else if (npoHost.dataset.kind !== npoKind) {
+            const kept = {};
+            npoHost.querySelectorAll("[data-npo]").forEach((el) => { kept[el.dataset.npo] = el.value; });
+            npoHost.dataset.kind = npoKind;
+            npoHost.replaceChildren();
+            const letter = letterheadBits();
+            const me = profileData?.user || {};
+            const defaults = {
+              npo_date: new Date().toISOString().slice(0, 10),
+              npo_place: npoPlaceDefault,
+              npo_sign_pos: letter.directorPosition || "Директор",
+              npo_sign_name: letter.directorName || "",
+              npo_effective: npoEffectiveDefault,
+              npo_exec_name: me.full_name || "",
+              npo_sign2_pos: npoKind === "letter" ? "Главный бухгалтер" : ""
+            };
+            for (const [key, label, type, wire] of npoFieldList(npoKind)) {
+              const wrap = document.createElement("label");
+              wrap.className = type === "area" ? "wide" : "f";
+              wrap.dataset.wire = wire;
+              const span = document.createElement("span");
+              span.textContent = label;
+              const input = document.createElement(type === "area" ? "textarea" : "input");
+              if (type === "date") input.type = "date";
+              if (type === "area") input.rows = 3;
+              input.dataset.npo = key;
+              input.value = kept[key] || defaults[key] || "";
+              input.addEventListener("input", paintPrint);
+              input.addEventListener("change", paintPrint);
+              wrap.append(span, input);
+              npoHost.append(wrap);
+            }
+          }
+          const codeEl = root.querySelector("#c-npo-formcode");
+          if (codeEl) {
+            codeEl.textContent = npoKind === "letter"
+              ? "Форма 34-18. Номер исходящего присваивается при регистрации."
+              : npoKind === "disposition"
+                ? "Форма 34-17. Номер присваивается при регистрации."
+                : npoKind === "order"
+                  ? "Номер приказа присваивается при регистрации."
+                  : "";
+          }
+        }
+        const titleLbl = root.querySelector("#c-title-lbl");
+        const bodyLbl = root.querySelector("#c-body-lbl");
+        if (titleLbl && bodyLbl) {
+          if (npoKind === "letter") { titleLbl.textContent = "Тема письма"; bodyLbl.textContent = "Текст письма"; }
+          else if (npoKind === "order") { titleLbl.textContent = "Заголовок приказа"; bodyLbl.textContent = "Пункты приказа"; }
+          else if (npoKind === "disposition") { titleLbl.textContent = "Заголовок распоряжения"; bodyLbl.textContent = "Текст распоряжения"; }
+          else { titleLbl.textContent = "Заголовок"; bodyLbl.textContent = "Краткое описание"; }
+        }
+        if (npoKind === "letter") {
+          const partyWrap = root.querySelector("#c-party-wrap");
+          const innWrap = root.querySelector("#c-inn-wrap");
+          if (partyWrap) partyWrap.hidden = true;
+          if (innWrap) innWrap.hidden = true;
+          const peopleSec = root.querySelector("#c-people");
+          if (peopleSec) {
+            const still = ["#c-dept-wrap", "#c-person-wrap", "#c-hire-wrap", "#c-service-wrap", "#c-contract-wrap", "#c-target-depts-wrap"]
+              .some((id) => {
+                const el = root.querySelector(id);
+                return el && !el.hidden;
+              });
+            peopleSec.hidden = !still;
+          }
+        }
+        const hint = root.querySelector("#c-picture-hint");
+        if (hint) {
+          if (code === "приказ_о_начале") hint.textContent = "Паспорт, БДДС, заключение, план и презентация прикладываются файлами к этому приказу. Карточка проекта маршрута не имеет.";
+          else if (memo) hint.textContent = theme ? `Блок темы «${theme}» не удлиняет общий маршрут записки.` : "Общие поля остаются. Тема открывает один блок и не меняет маршрут.";
+          else if (request) hint.textContent = service ? `Служба «${service}» открывает свой блок. Маршрут заявки тот же.` : "Сначала выберите службу: она открывает блок, маршрут заявки не меняется.";
+          else if (bonus) hint.textContent = "Премирование — подвид приказа.";
+          else if (addendum) hint.textContent = "Протокол разногласий выбирается подвидом дополнительного соглашения.";
+          else if (project) hint.textContent = "Флаги включают только те шаги, которые есть в файле маршрута. Пустой флаг шаг пропускает.";
+          else hint.textContent = "";
+        }
+      };
+
+      let checklistCatalog = null;
+      const renderCreateChecklist = async (phase) => {
+        const host = root.querySelector("#c-checklist");
+        if (!host || host.dataset.phase === phase) return;
+        host.dataset.phase = phase;
+        host.replaceChildren();
+        try {
+          if (!checklistCatalog) checklistCatalog = await api("/v1/project-checklist");
+        } catch (e) {
+          host.textContent = e.message;
+          return;
+        }
+        const title = document.createElement("p");
+        title.className = "muted";
+        title.style.margin = "0 0 6px";
+        title.textContent = phase === "finish"
+          ? "Чек-лист защиты завершения. Пункты одинаковые для всех проектов."
+          : "Чек-лист защиты начала. Пункты одинаковые для всех проектов.";
+        host.append(title);
+        for (const item of (checklistCatalog.items || []).filter((row) => row.phase === phase)) {
+          const label = document.createElement("label");
+          label.style.display = "block";
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.dataset.check = item.code;
+          label.append(box, document.createTextNode(" " + item.position + ". " + item.title));
+          host.append(label);
+        }
+      };
+
+      const readPicture = () => ({
+        access_label: root.querySelector("#c-stamp")?.value.trim() || "",
+        memo_theme: root.querySelector("#c-memo-theme")?.value || "",
+        band_c: root.querySelector("#c-band-c")?.value || "",
+        project_card_title: root.querySelector("#c-card-title")?.value.trim() || "",
+        bonus_people: root.querySelector("#c-bonus-people")?.value.trim() || "",
+        has_funding: !!root.querySelector("#c-flag-funding")?.checked,
+        in_portfolio: !!root.querySelector("#c-flag-portfolio")?.checked,
+        has_reserve: !!root.querySelector("#c-flag-reserve")?.checked,
+        budget_changed: !!root.querySelector("#c-flag-budget")?.checked,
+        is_miniproject: !!root.querySelector("#c-flag-mini")?.checked,
+        act_quality: !!root.querySelector("#c-flag-quality")?.checked,
+        act_production: !!root.querySelector("#c-flag-production")?.checked,
+        act_sales: !!root.querySelector("#c-flag-sales")?.checked,
+        act_psd: !!root.querySelector("#c-flag-psd")?.checked,
+        typical_agreement: !!root.querySelector("#c-typical")?.checked,
+        web_accounts: [...root.querySelectorAll("#c-web-accounts input:checked")].map((box) => box.value),
+        checklist: [...root.querySelectorAll("#c-checklist input[data-check]")].map((box) => ({ code: box.dataset.check, done: box.checked })),
+        resource_person: root.querySelector("#c-res-person")?.value.trim() || "",
+        resource_hours: root.querySelector("#c-res-hours")?.value || "",
+        resource_money: root.querySelector("#c-res-money")?.value || "",
+        ...readNpo(root)
+      });
 
       const applySubtypeToForm = () => {
         const s = subtypesList.find((x) => x.code === root.querySelector("#c-subtype").value);
         if (!s || sources.length) return;
         root.querySelector("#c-domain").value = s.business_domain || root.querySelector("#c-domain").value;
-        root.querySelector("#c-title").value = s.default_title || "";
-        root.querySelector("#c-body").value = s.body_template || "";
+        if (!root.querySelector("#c-title").value.trim()) root.querySelector("#c-title").value = s.default_title || "";
+        if (!root.querySelector("#c-body").value.trim()) root.querySelector("#c-body").value = s.body_template || "";
         root.querySelector("#c-importance").value = s.default_importance || "обычная";
         if (s.default_service_name) root.querySelector("#c-service").value = s.default_service_name;
       };
 
-      root.querySelector("#c-subtype").addEventListener("change", applySubtypeToForm);
+      root.querySelector("#c-subtype").addEventListener("change", () => {
+        applySubtypeToForm();
+        syncPictureBands();
+      });
+      root.querySelector("#c-service")?.addEventListener("change", syncPictureBands);
+      root.querySelector("#c-memo-theme")?.addEventListener("change", syncPictureBands);
 
       const checkCreateDates = bindDateRangeGuard(
         root.querySelector("#c-period-start"),
@@ -9078,9 +10310,14 @@
           setFieldError(root.querySelector("#c-service"), "Выберите службу");
           hasErr = true;
         }
+        if (npoKindOf(selected) === "letter") {
+          const org = root.querySelector('[data-npo="npo_addr_org"]')?.value.trim() || "";
+          if (org) root.querySelector("#c-party").value = org;
+        }
         const partyVal = root.querySelector("#c-party").value.trim();
         if (req.has("counterparty_name") && !partyVal) {
-          setFieldError(root.querySelector("#c-party"), "Укажите контрагента");
+          const orgInput = root.querySelector('[data-npo="npo_addr_org"]');
+          setFieldError(orgInput || root.querySelector("#c-party"), "Укажите организацию адресата");
           hasErr = true;
         }
         const innVal = root.querySelector("#c-inn").value.trim();
@@ -9203,6 +10440,10 @@
             return;
           }
         }
+        if (npoKindOf(selected) === "letter") {
+          const org = root.querySelector('[data-npo="npo_addr_org"]')?.value.trim() || "";
+          if (org) root.querySelector("#c-party").value = org;
+        }
         const titleVal = root.querySelector("#c-title").value.trim();
         const partyVal = root.querySelector("#c-party").value.trim();
 
@@ -9259,6 +10500,20 @@
             });
             personId = hired.user_id;
         }
+        const picture = readPicture();
+        if (!createdDocId && projectTypeCodes.has(selected) && picture.project_card_title) {
+          const card = await api("/v1/project-cards", "POST", {
+            title: picture.project_card_title,
+            is_miniproject: picture.is_miniproject,
+            resources: picture.resource_person ? [{
+              person_name: picture.resource_person,
+              hours: Number(picture.resource_hours) || 0,
+              money: Number(picture.resource_money) || 0
+            }] : [],
+            checklist: picture.checklist || []
+          });
+          picture.project_card_id = card.id;
+        }
         const payload = {
           type_code: selected,
           subtype_code: root.querySelector("#c-subtype").value,
@@ -9275,7 +10530,8 @@
             amount: (!root.querySelector("#c-amount-wrap").hidden && amt) ? Number(amt) : null,
             period_start: !root.querySelector("#c-period-start-wrap").hidden ? (root.querySelector("#c-period-start").value || "") : "",
             period_end: !root.querySelector("#c-period-end-wrap").hidden ? (root.querySelector("#c-period-end").value || "") : "",
-            target_departments: [...root.querySelectorAll("#c-target-depts input[type=checkbox]:checked")].map((cb) => cb.value)
+            target_departments: [...root.querySelectorAll("#c-target-depts input[type=checkbox]:checked")].map((cb) => cb.value),
+            protocol_data: { picture }
         };
         let created = null;
         if (!createdDocId) {
@@ -9300,7 +10556,8 @@
             counterparty_inn: payload.counterparty_inn,
             amount: payload.amount,
             period_start: payload.period_start,
-            period_end: payload.period_end
+            period_end: payload.period_end,
+            protocol_data: payload.protocol_data
           });
         }
           if (createAssignmentRows.some((r) => r.executor_user_id || r.reviewer_user_id || r.task_text)) {
@@ -9402,6 +10659,113 @@
       if (Number.isNaN(date.getTime())) return ruDate(value);
       return date.toLocaleDateString("ru-RU");
     }
+    const npoPlaceDefault = "Ростовская обл., Мясниковский м.р-н, Краснокрымское с.п.";
+    const npoEffectiveDefault = "Настоящий приказ вступает в силу со дня подписания и подлежит исполнению в установленном порядке.";
+    function npoKindOf(code) {
+      if (code === "исходящий") return "letter";
+      if (code === "распоряжение") return "disposition";
+      if (code === "приказ") return "order";
+      return "";
+    }
+    function npoFieldList(kind) {
+      if (kind === "letter") {
+        return [
+          ["npo_date", "Дата письма", "date", "reg"],
+          ["npo_addr_pos", "Должность адресата", "text", "addr"],
+          ["npo_addr_org", "Организация адресата", "text", "addr"],
+          ["npo_addr_name", "ФИО адресата", "text", "addr"],
+          ["npo_sign_pos", "Должность подписанта", "text", "sign"],
+          ["npo_sign_name", "ФИО подписанта", "text", "sign"],
+          ["npo_sign2_pos", "Должность второго подписанта", "text", "sign"],
+          ["npo_sign2_name", "ФИО второго подписанта", "text", "sign"],
+          ["npo_exec_pos", "Должность исполнителя", "text", "exec"],
+          ["npo_exec_name", "ФИО исполнителя", "text", "exec"],
+          ["npo_exec_phone", "Телефон исполнителя", "text", "exec"]
+        ];
+      }
+      const rows = [
+        ["npo_date", "Дата", "date", "reg"],
+        ["npo_place", "Место составления", "text", "place"],
+        ["npo_preamble", "Преамбула", "area", "preamble"]
+      ];
+      if (kind === "disposition") rows.push(["npo_responsible", "Ответственный", "text", "control"]);
+      rows.push(["npo_control", "Контроль за исполнением", "text", "control"]);
+      if (kind === "order") {
+        rows.push(["npo_effective", "Вступление в силу", "area", "control"]);
+        rows.push(["npo_agreed", "Согласовано", "text", "agreed"]);
+      }
+      rows.push(["npo_sign_pos", "Должность подписанта", "text", "sign"]);
+      rows.push(["npo_sign_name", "ФИО подписанта", "text", "sign"]);
+      return rows;
+    }
+    function readNpo(root) {
+      const out = {};
+      (root || document).querySelectorAll("[data-npo]").forEach((el) => {
+        out[el.dataset.npo] = (el.value || "").trim();
+      });
+      return out;
+    }
+    function npoFromDoc(doc) {
+      const pic = doc?.protocol_data?.picture;
+      return pic && typeof pic === "object" ? { ...pic } : {};
+    }
+    function npoLine(value, blank) {
+      const text = (value || "").trim();
+      return text ? esc(text) : `<span class="is-empty">${esc(blank)}</span>`;
+    }
+    function npoPrintHTML(kind, v) {
+      const npo = v.npo || {};
+      const date = npo.npo_date ? (ruDate(npo.npo_date) || npo.npo_date) : (v.date || "");
+      const signPos = npo.npo_sign_pos || v.directorPosition || "Директор";
+      const signName = npo.npo_sign_name || v.directorName || "";
+      if (kind === "letter") {
+        const theme = (v.title || "").trim();
+        return `<p class="ps-formcode">Форма 34-18</p>
+          <p class="ps-org" data-spot="org">${esc(v.org || "")}</p>
+          ${v.details ? `<p class="ps-meta">${esc(v.details)}</p>` : ""}
+          <p class="ps-num" data-spot="reg"><span>Исх № ${esc(v.reg || "________")}</span><span>от ${esc(date)}</span></p>
+          <div class="ps-addr" data-spot="addr">
+            <div>${npoLine(npo.npo_addr_pos, "Должность адресата")}</div>
+            <div>${npoLine(npo.npo_addr_org, "Организация адресата")}</div>
+            <div>${npoLine(npo.npo_addr_name, "ФИО адресата")}</div>
+          </div>
+          ${theme ? `<p class="ps-title" data-spot="title">${esc(theme)}</p>` : `<p class="ps-title is-empty" data-spot="title">Тема письма</p>`}
+          <div class="ps-body${v.body ? "" : " is-empty"}" data-spot="body">${v.body ? esc(v.body) : ""}</div>
+          <div class="ps-sign" data-spot="sign"><div>${esc(signPos)} ${esc(v.org || "")}</div><div>__________ ${esc(signName)}</div></div>
+          <div class="ps-sign"><div>${npoLine(npo.npo_sign2_pos, "Должность")}</div><div>__________ ${esc(npo.npo_sign2_name || "")}</div></div>
+          <p class="ps-meta">М.П.</p>
+          <p class="ps-exec" data-spot="exec">Исполнитель: ${npoLine(npo.npo_exec_pos, "должность")}<br>${npoLine(npo.npo_exec_name || v.author, "ФИО")}<br>Тел.: ${npoLine(npo.npo_exec_phone, "телефон")}</p>`;
+      }
+      const formCode = kind === "disposition" ? "Форма 34-17" : "";
+      const verb = kind === "disposition" ? "РАСПОРЯЖАЮСЬ:" : "ПРИКАЗЫВАЮ:";
+      const heading = kind === "disposition" ? "РАСПОРЯЖЕНИЕ" : "ПРИКАЗ";
+      const place = npo.npo_place || npoPlaceDefault;
+      const quoted = (v.title || "").trim().replace(/^«|»$/g, "");
+      const responsible = kind === "disposition"
+        ? `<p class="ps-meta" data-spot="control">Ответственный: ${npoLine(npo.npo_responsible, "____________________")}</p>`
+        : "";
+      const agreed = kind === "order"
+        ? `<p class="ps-meta" data-spot="agreed">Согласовано ${npoLine(npo.npo_agreed, "____________________")}</p>`
+        : "";
+      const effective = kind === "order"
+        ? `<div class="ps-body">${esc(npo.npo_effective || npoEffectiveDefault)}</div>`
+        : "";
+      return `${formCode ? `<p class="ps-formcode">${esc(formCode)}</p>` : ""}
+        <p class="ps-org" data-spot="org">${esc(v.org || "")}</p>
+        <h2 class="ps-kind" data-spot="kind">${heading}</h2>
+        <p class="ps-num" data-spot="reg"><span>${esc(date)}</span><span>№ ${esc(v.reg || "________")}</span></p>
+        <p class="ps-place" data-spot="place">${esc(place)}</p>
+        <div class="ps-rule"></div>
+        <p class="ps-title" data-spot="title">${quoted ? esc("«" + quoted + "»") : `<span class="is-empty">«Заголовок»</span>`}</p>
+        <div class="ps-body ps-preamble${npo.npo_preamble ? "" : " is-empty"}" data-spot="preamble">${npo.npo_preamble ? esc(npo.npo_preamble) : ""}</div>
+        <p class="ps-verb">${verb}</p>
+        <div class="ps-body${v.body ? "" : " is-empty"}" data-spot="body">${v.body ? esc(v.body) : ""}</div>
+        ${responsible}
+        <p class="ps-meta" data-spot="control">Контроль за исполнением возложить на ${npoLine(npo.npo_control, "____________________")}.</p>
+        ${effective}
+        <div class="ps-sign" data-spot="sign"><div>${esc(signPos)}</div><div>${npoLine(signName, "____________________")}</div></div>
+        ${agreed}`;
+    }
     function filledFormHTML(form, v) {
       const org = v.org || "Организация";
       const head = `<p class="ps-org" data-spot="org">${esc(org)}</p>${v.details ? `<p class="ps-meta">${esc(v.details)}</p>` : ""}<div class="ps-rule"></div><p class="ps-num" data-spot="reg"><span>№ ${esc(v.reg || "________")}</span><span>${esc(v.date || "")}</span></p>`;
@@ -9413,6 +10777,12 @@
       const period = v.period || "____________________";
       const okud = form.name ? `<div class="ps-okud">${esc(form.name)}</div>` : "";
       switch (form.layout) {
+        case "npo_letter":
+          return npoPrintHTML("letter", v);
+        case "npo_order":
+          return npoPrintHTML("order", v);
+        case "npo_disposition":
+          return npoPrintHTML("disposition", v);
         case "letter":
           return head + `<p class="ps-addr${v.addr ? "" : " is-empty"}" data-spot="addr">${esc(v.addr || "Кому")}</p>` + kind("ПИСЬМО") + title + body + sign(v.director) + `<p class="ps-exec" data-spot="exec">Исп. ${esc(v.author || "")}</p>`;
         case "memo":
@@ -9532,6 +10902,8 @@
       if (wrap) wrap.hidden = false;
       sheet.classList.add("is-application");
       if (form.layout !== "application") sheet.classList.remove("is-application");
+      sheet.classList.toggle("is-npo", (form.layout || "").startsWith("npo_"));
+      const npo = { ...npoFromDoc(doc), ...readNpo(box) };
       sheet.innerHTML = filledFormHTML(form, {
         org,
         details: [snap.legal_address, snap.inn && ("ИНН " + snap.inn), snap.phone].filter(Boolean).join(", ") || letter.details,
@@ -9549,7 +10921,8 @@
         person: aboutEmployee ? (applicant.name || "") : (applicant.name || person.replace(/ \(.*\)$/, "")),
         author: directoryMap[doc.author_user_id] || doc.author_user_id,
         party: [party, inn && ("ИНН " + inn)].filter(Boolean).join(", "),
-        period
+        period,
+        npo
       });
     }
 
@@ -9617,7 +10990,8 @@
         manager: boss.name,
         author: me.full_name || "",
         party: [party, inn && ("ИНН " + inn)].filter(Boolean).join(", "),
-        period: cPeriod
+        period: cPeriod,
+        npo: readNpo(root)
       }) : "";
       const assignBox = root.querySelector("#c-print-assignments");
       if (assignBox) {
@@ -9636,6 +11010,7 @@
       }
       sheet.classList.toggle("is-form", Boolean(filled));
       sheet.classList.toggle("is-application", form.layout === "application");
+      sheet.classList.toggle("is-npo", (form.layout || "").startsWith("npo_"));
       const caption = document.querySelector(".print-caption");
       if (caption) caption.textContent = filled ? (form.name + " · лист А4, 210×297 мм") : "Заготовка для печати";
       if (filled) {
@@ -9670,7 +11045,14 @@
       meta: "#5c4d7a",
       sum: "#1d6f8a",
       body: "#3339f1",
-      files: "#6b4c9a"
+      files: "#6b4c9a",
+      place: "#6b4c9a",
+      preamble: "#5c4d7a",
+      control: "#b86e00",
+      agreed: "#0f7b4c",
+      reg: "#1d6f8a",
+      exec: "#3d4db7",
+      sign: "#c2413b"
     };
     let createWireHot = "";
     function drawCreateWires() {
@@ -9898,13 +11280,26 @@
       const blocking = list.filter((task) => task.kind !== "acknowledgment");
       return blocking.length ? blocking : list;
     }
-    function decisionsFor(kind) {
+    function defaultDecisions(kind, task) {
       if (kind === "approval" || kind === "resolution") return [{ code: "approve", label: "Согласовать", primary: true }, { code: "return", label: "Вернуть", reason: true }, { code: "reject", label: "Отклонить", reason: true }];
       if (kind === "review") return [{ code: "recommend", label: "Рекомендовать", recommend: true, primary: true }, { code: "return", label: "На резолюцию", reason: true }];
+      if (kind === "signing" && task && task.is_affirmation) return [{ code: "sign", label: "Утвердить", primary: true }, { code: "reject", label: "Не утвердить", reason: true }];
       if (kind === "signing") return [{ code: "sign", label: "Подписать", primary: true }, { code: "reject", label: "Отклонить", reason: true }];
       if (kind === "execution") return [{ code: "approve", label: "Сдать отчёт", primary: true }];
       if (kind === "acknowledgment") return [{ code: "ack", label: "Ознакомлен", primary: true }];
       return [];
+    }
+    function decisionsFor(kind, task, typeCode) {
+      const type = (profileData?.document_types || []).find((item) => item.code === typeCode);
+      const custom = (type?.actions || []).filter((action) => action.kind === kind);
+      if (!custom.length) return defaultDecisions(kind, task);
+      return custom.map((action) => ({
+        code: action.decision,
+        label: action.label,
+        reason: Boolean(action.reason) || action.decision === "return" || action.decision === "reject" || action.decision === "recommend",
+        primary: Boolean(action.primary),
+        recommend: action.decision === "recommend"
+      }));
     }
     async function uploadFile(id, file) {
       const r = await fetch("/v1/files", {

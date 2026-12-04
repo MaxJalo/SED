@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/Maxjalo/SED/services/api/internal/store"
 )
@@ -44,6 +46,7 @@ func (s *Server) grantRole(w http.ResponseWriter, r *http.Request, actor store.A
 		}
 	}
 	s.forgetReader(body.UserID)
+	s.forgetStaff()
 	items, err := s.store.ListRoleGrants(r.Context(), actor)
 	if err != nil {
 		fail(w, err)
@@ -59,6 +62,7 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request, actor store.
 		return
 	}
 	s.forgetReader(userID)
+	s.forgetStaff()
 	items, err := s.store.ListRoleGrants(r.Context(), actor)
 	if err != nil {
 		fail(w, err)
@@ -68,12 +72,73 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request, actor store.
 }
 
 func (s *Server) listRouteTemplates(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
-	items, err := s.store.ListRouteTemplates(r.Context(), actor)
+	s.cachedJSON(w, r, routeCacheKey, func(ctx context.Context) (any, error) {
+		items, err := s.store.ListRouteTemplates(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": items}, nil
+	})
+}
+
+func (s *Server) createRouteProcess(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	item, err := s.store.CreateRouteProcess(r.Context(), actor, body.Name)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	s.pages.drop(routeCacheKey)
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (s *Server) renameRouteProcess(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	var body struct {
+		Name    string              `json:"name"`
+		Actions *[]store.TypeAction `json:"actions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	if body.Actions != nil {
+		if err := s.store.SaveTypeActions(r.Context(), actor, r.PathValue("id"), *body.Actions); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	name := strings.TrimSpace(body.Name)
+	if name != "" {
+		item, err := s.store.RenameRouteProcess(r.Context(), actor, r.PathValue("id"), name)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.pages.drop(routeCacheKey)
+		writeJSON(w, http.StatusOK, item)
+		return
+	}
+	if body.Actions == nil {
+		writeErr(w, http.StatusBadRequest, "нечего сохранять")
+		return
+	}
+	s.pages.drop(routeCacheKey)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) deleteRouteProcess(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	if err := s.store.DeleteRouteProcess(r.Context(), actor, r.PathValue("id")); err != nil {
+		fail(w, err)
+		return
+	}
+	s.pages.drop(routeCacheKey)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) saveRouteTemplate(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
@@ -89,6 +154,7 @@ func (s *Server) saveRouteTemplate(w http.ResponseWriter, r *http.Request, actor
 		fail(w, err)
 		return
 	}
+	s.pages.drop(routeCacheKey)
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -113,6 +179,33 @@ func (s *Server) saveOrganizationProfile(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) listDepartmentLinks(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	items, err := s.store.ListDepartmentLinks(r.Context(), actor)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) saveDepartmentLink(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
+	var body store.DepartmentLink
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "некорректный JSON")
+		return
+	}
+	if err := s.store.SaveDepartmentLink(r.Context(), actor, body.DepartmentCode, body.ParentCode); err != nil {
+		fail(w, err)
+		return
+	}
+	items, err := s.store.ListDepartmentLinks(r.Context(), actor)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) listHRPeople(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {

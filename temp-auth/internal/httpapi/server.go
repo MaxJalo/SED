@@ -44,6 +44,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /dev/users/{id}/unblock", s.handleBlockUser(false))
 	s.mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthMe)
 	s.mux.HandleFunc("GET /api/v1/auth/directory", s.handleDirectory)
+	s.mux.HandleFunc("GET /api/v1/auth/org-map", s.handleOrgMap)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -181,6 +182,14 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, user)
+}
+
+func (s *Server) handleOrgMap(w http.ResponseWriter, r *http.Request) {
+	caller, ok := s.authenticateRequest(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.store.OrgMap(caller.OrganizationCode))
 }
 
 func (s *Server) handleDirectory(w http.ResponseWriter, r *http.Request) {

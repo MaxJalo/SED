@@ -496,11 +496,11 @@ func (s *Store) EditDraftRouteSteps(ctx context.Context, actor Actor, docID stri
 				INSERT INTO route_steps (
 					id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 					per_file_approval, is_mandatory, is_order_locked, is_standard_locked, kind, caption, is_blocking, sla_enabled,
-					due_days, condition_rule, assignee_role, assignee_user_id
+					due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 				)
 				SELECT gen_random_uuid(), $2::uuid, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 				       per_file_approval, is_mandatory, is_order_locked, COALESCE(is_standard_locked, false), kind, caption, is_blocking, sla_enabled,
-				       due_days, condition_rule, assignee_role, assignee_user_id
+				       due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 				FROM route_steps WHERE id = $1::uuid
 				RETURNING id::text
 			`, oldID, routeID).Scan(&newID); err != nil {
@@ -689,11 +689,11 @@ func (s *Store) ApplyDraftRouteTemplate(ctx context.Context, actor Actor, docID,
 		INSERT INTO route_steps (
 			id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 			per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-			due_days, condition_rule, assignee_role, assignee_user_id
+			due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 		)
 		SELECT gen_random_uuid(), $2::uuid, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 		       per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-		       due_days, condition_rule, assignee_role, assignee_user_id
+		       due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 		FROM route_steps WHERE route_id = $1::uuid
 	`, templateID, routeID); err != nil {
 		return Document{}, err

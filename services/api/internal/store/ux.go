@@ -252,6 +252,17 @@ func resolveStepAssignee(step stepRow, doc Document, colleagues []Colleague) (st
 	if assignee != "" {
 		return assignee, nil
 	}
+	if position := strings.TrimSpace(step.AssigneePosition); position != "" {
+		var hits []string
+		for _, colleague := range colleagues {
+			if strings.EqualFold(strings.TrimSpace(colleague.Position), position) {
+				hits = append(hits, colleague.UserID)
+			}
+		}
+		if len(hits) == 1 {
+			return hits[0], nil
+		}
+	}
 	if step.AssigneeRole == "addressee" {
 		if strings.TrimSpace(doc.AddresseeUserID) != "" {
 			return strings.TrimSpace(doc.AddresseeUserID), nil

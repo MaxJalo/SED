@@ -5,19 +5,39 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
+
+const orchSilence = 30 * time.Second
 
 type Client struct {
 	base string
 	http *http.Client
+
+	mu          sync.Mutex
+	silentUntil time.Time
 }
 
 func New(base string) *Client {
-	return &Client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: 5 * time.Second}}
+	return &Client{base: strings.TrimRight(base, "/"), http: &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment,
+			DialContext: (&net.Dialer{
+				Timeout:   time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			ForceAttemptHTTP2:   true,
+			MaxIdleConns:        10,
+			IdleConnTimeout:     60 * time.Second,
+			TLSHandshakeTimeout: time.Second,
+		},
+	}}
 }
 
 func (c *Client) Notify(ctx context.Context, recipient, title, documentID, taskID string) error {
@@ -75,18 +95,29 @@ func (c *Client) ListNotifications(ctx context.Context, recipient string) ([]Not
 	if c.base == "" || recipient == "" {
 		return []Notification{}, nil
 	}
+	if c.silent() {
+		return []Notification{}, nil
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/v1/notifications?recipient_user_id="+url.QueryEscape(recipient), nil)
 	if err != nil {
 		return nil, err
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		if parent.Err() == nil {
+			c.markSilent()
+		}
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
+		c.markSilent()
 		return nil, fmt.Errorf("смежный контур ответил %d", resp.StatusCode)
 	}
+	c.clearSilent()
 	var out struct {
 		Items []Notification `json:"items"`
 	}
@@ -99,15 +130,33 @@ func (c *Client) ListNotifications(ctx context.Context, recipient string) ([]Not
 	return out.Items, nil
 }
 
+func (c *Client) silent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Now().Before(c.silentUntil)
+}
+
+func (c *Client) markSilent() {
+	c.mu.Lock()
+	c.silentUntil = time.Now().Add(orchSilence)
+	c.mu.Unlock()
+}
+
+func (c *Client) clearSilent() {
+	c.mu.Lock()
+	c.silentUntil = time.Time{}
+	c.mu.Unlock()
+}
+
 func (c *Client) PlatformTask(ctx context.Context, author, assignee, title, documentID string, due time.Time) (string, error) {
 	var out struct {
 		ID string `json:"id"`
 	}
 	body := map[string]any{
-		"author_user_id":    author,
-		"assignee_user_id":  assignee,
-		"title":             title,
-		"description":       title,
+		"author_user_id":     author,
+		"assignee_user_id":   assignee,
+		"title":              title,
+		"description":        title,
 		"source_document_id": documentID,
 	}
 	if !due.IsZero() {

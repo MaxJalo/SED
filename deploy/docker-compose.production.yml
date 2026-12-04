@@ -100,6 +100,10 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
     ports:
       - "${PROXY_HTTP_PORT:-80}:80"
       - "${PROXY_TLS_PORT:-443}:443"

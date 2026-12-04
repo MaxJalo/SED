@@ -22,6 +22,15 @@ func TestPageCacheServesUntilTTLAndForgetsUser(t *testing.T) {
 	if body, ok := cache.get("user-b\norg\ndocs\nlimit=20"); !ok || string(body) != `{"items":[1]}` {
 		t.Fatalf("other employee must stay cached, got %q ok=%v", body, ok)
 	}
+	cache.set(routeCacheKey, []byte(`{"items":[]}`))
+	cache.forget("user-b")
+	if _, ok := cache.get(routeCacheKey); !ok {
+		t.Fatal("shared route cache must survive a personal forget")
+	}
+	cache.drop(routeCacheKey)
+	if _, ok := cache.get(routeCacheKey); ok {
+		t.Fatal("route cache must drop after a template save")
+	}
 }
 
 func TestPageCacheExpires(t *testing.T) {

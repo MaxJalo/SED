@@ -323,6 +323,7 @@ type TaskInfo struct {
 	DeputyForUserID     string     `json:"deputy_for_user_id,omitempty"`
 	DelegatedFromUserID string     `json:"delegated_from_user_id,omitempty"`
 	Kind                string     `json:"kind"`
+	IsAffirmation       bool       `json:"is_affirmation,omitempty"`
 	State               string     `json:"state"`
 	Comment             string     `json:"comment,omitempty"`
 	AcceptedAt          *time.Time `json:"accepted_at,omitempty"`
@@ -526,6 +527,20 @@ func numberCode(typeCode, subtype string) (string, int) {
 		return "МО", 3
 	case "несчастный_случай":
 		return "НС", 3
+	case "график_запуска":
+		return "ГЗ", 3
+	case "распоряжение_о_начале":
+		return "РН", 3
+	case "приказ_о_начале":
+		return "ПН", 3
+	case "приказ_об_изменении":
+		return "ПИ", 3
+	case "акт_проекта":
+		return "АП", 3
+	case "бддс":
+		return "БД", 3
+	case "заключение_фс":
+		return "ФС", 3
 	default:
 		return "ДОК", 4
 	}

@@ -56,10 +56,10 @@ func printAbsent(note string) PrintForm {
 }
 
 var printForms = map[string]PrintForm{
-	"исходящий":                      printReady("Письмо", "ГОСТ Р 7.0.97-2016", "letter"),
+	"исходящий":                      printFromGeneral("Письмо (форма 34-18)", "Бланк письма НПО с новым юр.адресом от 23.11.2021 1.doc", "npo_letter"),
 	"служебная_записка":              printReady("Служебная записка", "ГОСТ Р 7.0.97-2016", "memo"),
-	"приказ":                         printReady("Приказ", "ГОСТ Р 7.0.97-2016", "order"),
-	"распоряжение":                   printReady("Распоряжение", "ГОСТ Р 7.0.97-2016", "order"),
+	"приказ":                         printFromGeneral("Приказ", "Приказ НПО.docx", "npo_order"),
+	"распоряжение":                   printFromGeneral("Распоряжение (форма 34-17)", "Распоряжение НПО.docx", "npo_disposition"),
 	"протокол":                       printReady("Протокол", "ГОСТ Р 7.0.97-2016", "protocol"),
 	"акт":                            printReady("Акт", "ГОСТ Р 7.0.97-2016", "act"),
 	"приказ_прием":                   printReady("Приказ о приёме (Т-1)", "унифицированная форма Т-1 (ОКУД 0301001)", "t1"),
@@ -81,37 +81,64 @@ var printForms = map[string]PrintForm{
 	"трудовой_договор":               printReady("Трудовой договор", "реквизиты ст. 57 ТК РФ", "contract"),
 	"кадровое_допсоглашение":         printReady("Дополнительное соглашение к трудовому договору", "реквизиты ст. 57 ТК РФ", "contract"),
 	"соглашение_конфиденциальность":  printReady("Соглашение о неразглашении коммерческой тайны", "действующая форма предприятия (NDA)", "nda"),
-	"стд_р":                          printReady("Сведения о трудовой деятельности (СТД-Р)", "форма СТД-Р", "stdr"),
-	"согласие_пдн":                   printReady("Согласие на получение и обработку персональных данных", "действующая форма предприятия (ст. 9 152-ФЗ)", "consent_pdn"),
-	"согласие_распространение_пдн":   printReady("Согласие на распространение персональных данных", "действующая форма предприятия (ст. 10.1 152-ФЗ)", "consent_spread"),
-	"лист_ознакомления_лна":          printReady("Лист ознакомления с локально-нормативными актами", "действующая форма предприятия", "lna_sheet"),
-	"штатное_расписание":             printReady("Штатное расписание (Т-3)", "унифицированная форма Т-3", "tabledoc"),
-	"график_отпусков":                printReady("График отпусков (Т-7)", "унифицированная форма Т-7", "tabledoc"),
-	"медосмотр":                      printReady("Направление на медосмотр", "направление по приказу Минздрава № 29н", "medical"),
-	"несчастный_случай":              printReady("Акт о несчастном случае (Н-1)", "форма Н-1", "accident"),
-	"воинский_учет":                  printReady("Карточка гражданина, подлежащего воинскому учёту (Форма № 10)", "Приложение № 22 к Инструкции (пп. 31–34)", "military_f10"),
-	"расчетный_листок":               printExternal("Расчётный листок", "Расчётный листок печатает 1С. По ТЗ расчёт зарплаты в СЭД не переносится."),
-	"табель":                         printExternal("Табель (Т-13)", "Унифицированная форма Т-13 ведётся в 1С. Расчётный табель в СЭД не дублируется."),
-	"счет":                           printExternal("Счёт на оплату", "Печатная форма счёта остаётся в 1С. В обследовании PayDox отдельного бланка счёта нет."),
-	"входящий":                       printAbsent("Входящий — чужой документ. Своего бланка у предприятия для него нет."),
-	"поручение":                      printAbsent("Поручение — задача Оркестратора. Бумажного бланка в PayDox и 1С нет."),
-	"заявка":                         printAbsent("Заявка в службу. Отдельного бланка в обследовании PayDox и в выгрузке 1С нет."),
-	"договор":                        printAbsent("В PayDox файл договора прикладывает автор. Готового бланка в обследовании нет."),
-	"допсоглашение":                  printAbsent("Дополнительное соглашение прикладывается файлом. Готового бланка в обследовании нет."),
-	"лна":                            printAbsent("Локальный акт — текст документа, а не унифицированный бланк."),
-	"тз":                             printAbsent("Техническое задание пишется текстом. Унифицированного бланка нет."),
-	"ткп":                            printAbsent("Технико-коммерческое предложение пишется текстом. Унифицированного бланка нет."),
-	"личное_дело":                    printAbsent("Личное дело — папка документов, отдельного бланка нет."),
-	"пвтр":                      printAbsent("ПВТР — текст локального акта, не бланк."),
-	"положение_пдн":             printAbsent("Положение — текст локального акта, не бланк."),
-	"положение_оплата":          printAbsent("Положение об оплате — текст локального акта, не бланк."),
-	"коллективный_договор":      printAbsent("Коллективный договор — текст соглашения, унифицированного бланка нет."),
-	"график_сменности":          printAbsent("График сменности составляют текстом. Унифицированной формы нет."),
-	"книга_трудовых_книжек":     printAbsent("Книга учёта — журнал, а не бланк карточки. Макета в PayDox и 1С нет."),
-	"журнал_трудовых_договоров": printAbsent("Журнал учёта ведётся книгой. Отдельного бланка карточки нет."),
-	"инструкция_от":             printAbsent("Инструкция по охране труда — текст, не бланк."),
-	"соут":                      printAbsent("Документы СОУТ прикладываются файлом. Бланка в обследовании нет."),
-	"журнал_инструктажей":       printAbsent("Журнал инструктажей — книга учёта. Макета в PayDox и 1С нет."),
+	"стд_р":        printReady("Сведения о трудовой деятельности (СТД-Р)", "форма СТД-Р", "stdr"),
+	"согласие_пдн": printReady("Согласие на получение и обработку персональных данных", "действующая форма предприятия (ст. 9 152-ФЗ)", "consent_pdn"),
+	"согласие_распространение_пдн": printReady("Согласие на распространение персональных данных", "действующая форма предприятия (ст. 10.1 152-ФЗ)", "consent_spread"),
+	"лист_ознакомления_лна":        printReady("Лист ознакомления с локально-нормативными актами", "действующая форма предприятия", "lna_sheet"),
+	"штатное_расписание":           printReady("Штатное расписание (Т-3)", "унифицированная форма Т-3", "tabledoc"),
+	"график_отпусков":              printReady("График отпусков (Т-7)", "унифицированная форма Т-7", "tabledoc"),
+	"медосмотр":                    printReady("Направление на медосмотр", "направление по приказу Минздрава № 29н", "medical"),
+	"несчастный_случай":            printReady("Акт о несчастном случае (Н-1)", "форма Н-1", "accident"),
+	"воинский_учет":                printReady("Карточка гражданина, подлежащего воинскому учёту (Форма № 10)", "Приложение № 22 к Инструкции (пп. 31–34)", "military_f10"),
+	"расчетный_листок":             printExternal("Расчётный листок", "Расчётный листок печатает 1С. По ТЗ расчёт зарплаты в СЭД не переносится."),
+	"табель":                       printExternal("Табель (Т-13)", "Унифицированная форма Т-13 ведётся в 1С. Расчётный табель в СЭД не дублируется."),
+	"счет":                         printExternal("Счёт на оплату", "Печатная форма счёта остаётся в 1С. В обследовании PayDox отдельного бланка счёта нет."),
+	"входящий":                     printAbsent("Входящий — чужой документ. Своего бланка у предприятия для него нет."),
+	"поручение":                    printAbsent("Поручение — задача Оркестратора. Бумажного бланка в PayDox и 1С нет."),
+	"заявка":                       printAbsent("Заявка в службу. Отдельного бланка в обследовании PayDox и в выгрузке 1С нет."),
+	"договор":                      printAbsent("В PayDox файл договора прикладывает автор. Готового бланка в обследовании нет."),
+	"допсоглашение":                printAbsent("Дополнительное соглашение прикладывается файлом. Готового бланка в обследовании нет."),
+	"лна":                          printAbsent("Локальный акт — текст документа, а не унифицированный бланк."),
+	"тз":                           printAbsent("Техническое задание пишется текстом. Унифицированного бланка нет."),
+	"ткп":                          printAbsent("Технико-коммерческое предложение пишется текстом. Унифицированного бланка нет."),
+	"личное_дело":                  printAbsent("Личное дело — папка документов, отдельного бланка нет."),
+	"пвтр":                         printAbsent("ПВТР — текст локального акта, не бланк."),
+	"положение_пдн":                printAbsent("Положение — текст локального акта, не бланк."),
+	"положение_оплата":             printAbsent("Положение об оплате — текст локального акта, не бланк."),
+	"коллективный_договор":         printAbsent("Коллективный договор — текст соглашения, унифицированного бланка нет."),
+	"график_сменности":             printAbsent("График сменности составляют текстом. Унифицированной формы нет."),
+	"книга_трудовых_книжек":        printAbsent("Книга учёта — журнал, а не бланк карточки. Макета в PayDox и 1С нет."),
+	"журнал_трудовых_договоров":    printAbsent("Журнал учёта ведётся книгой. Отдельного бланка карточки нет."),
+	"инструкция_от":                printAbsent("Инструкция по охране труда — текст, не бланк."),
+	"соут":                         printAbsent("Документы СОУТ прикладываются файлом. Бланка в обследовании нет."),
+	"журнал_инструктажей":          printAbsent("Журнал инструктажей — книга учёта. Макета в PayDox и 1С нет."),
+	"график_запуска":               printFromFolder("План-график запуска проектов", "1. План -график запуска проектов по подразделению шаблон.xlt", "tabledoc"),
+	"распоряжение_о_начале":        printFromFolder("Распоряжение о начале планирования", "2. Распоряжение о начале планирования.doc", "order"),
+	"приказ_о_начале":              printFromFolder("Приказ о запуске проекта", "5. Приказ о запуске проекта.doc", "order"),
+	"приказ_об_изменении":          printFromFolder("Приказ об изменении сроков и бюджета", "8. Приказ на изменение сроков-бюджета, приостановке.doc", "order"),
+	"акт_проекта":                  printFromFolder("Акт выполненных работ по проекту", "10. Акт выполненных работ new.docx", "act"),
+	"бддс":                         printFromFolder("График движения денежных средств", "4. График ДДС (прил Г).xlsx", "tabledoc"),
+	"заключение_фс":                printAbsent("Отдельного бланка заключения финансовой службы в папке Шаблоны нет. Карточка печатается текстом."),
+}
+
+func printFromGeneral(name, file, layout string) PrintForm {
+	return PrintForm{
+		Status: PrintReady,
+		Name:   name,
+		Source: "Шаблоны общего/" + file,
+		Note:   "Бланк взят из папки Шаблоны общего. Каждое поле бланка заполняется в карточке.",
+		layout: layout,
+	}
+}
+
+func printFromFolder(name, file, layout string) PrintForm {
+	return PrintForm{
+		Status: PrintReady,
+		Name:   name,
+		Source: "Шаблоны/" + file,
+		Note:   "Бланк взят из папки Шаблоны. Поля карточки печатаются на этой форме.",
+		layout: layout,
+	}
 }
 
 func (s *Store) BuildPrintFormHTML(ctx context.Context, actor Actor, docID string, names map[string]string) ([]byte, error) {
@@ -345,6 +372,12 @@ func renderPrintBody(form PrintForm, v printView) string {
 	switch form.layout {
 	case "letter":
 		return letterBody(v, "исходящее письмо")
+	case "npo_letter":
+		return npoLetterBody(v)
+	case "npo_order":
+		return npoOrderBody(v, "ПРИКАЗ", "ПРИКАЗЫВАЮ:", "")
+	case "npo_disposition":
+		return npoOrderBody(v, "РАСПОРЯЖЕНИЕ", "РАСПОРЯЖАЮСЬ:", "Форма 34-17")
 	case "memo":
 		return letterBody(v, "служебная записка")
 	case "order":
@@ -382,6 +415,139 @@ func headBlock(v printView) string {
 	}
 	block += `<div class="rule"></div><p class="meta"><span>№ ` + e(v.reg()) + `</span><span>` + e(v.when()) + `</span></p>`
 	return block
+}
+
+const npoPlaceDefault = "Ростовская обл., Мясниковский м.р-н, Краснокрымское с.п."
+
+func pictureText(doc Document, key string) string {
+	if doc.ProtocolData == nil {
+		return ""
+	}
+	raw, ok := doc.ProtocolData["picture"]
+	if !ok || raw == nil {
+		return ""
+	}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(strVal(m[key]))
+}
+
+func npoShown(value, blank string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return blank
+	}
+	return html.EscapeString(value)
+}
+
+func npoDate(v printView) string {
+	raw := pictureText(v.doc, "npo_date")
+	if raw != "" {
+		if t, err := time.Parse("2006-01-02", raw); err == nil {
+			return t.Format("02.01.2006")
+		}
+		return html.EscapeString(raw)
+	}
+	return v.when()
+}
+
+func npoQuoted(title string) string {
+	title = strings.TrimSpace(title)
+	title = strings.Trim(title, "«»\"")
+	if title == "" {
+		return "«________________________________»"
+	}
+	return "«" + html.EscapeString(title) + "»"
+}
+
+func npoLetterBody(v printView) string {
+	pos := pictureText(v.doc, "npo_sign_pos")
+	name := pictureText(v.doc, "npo_sign_name")
+	if pos == "" && name == "" {
+		pos = "Директор"
+	}
+	pos2 := pictureText(v.doc, "npo_sign2_pos")
+	name2 := pictureText(v.doc, "npo_sign2_name")
+	execPos := pictureText(v.doc, "npo_exec_pos")
+	execName := pictureText(v.doc, "npo_exec_name")
+	if execName == "" {
+		execName = strings.TrimSpace(v.who(v.doc.AuthorUserID))
+		if execName == "____________________" {
+			execName = ""
+		}
+	}
+	title := strings.TrimSpace(v.doc.Title)
+	titleLine := ""
+	if title != "" {
+		titleLine = `<p><strong>` + html.EscapeString(title) + `</strong></p>`
+	}
+	return `<p class="hr-right">Форма 34-18</p>
+<p class="org">` + e(v.orgName()) + `</p>
+<p class="details">` + npoShown(v.orgDetails(), "") + `</p>
+<p class="meta"><span>Исх № ` + e(v.reg()) + `</span><span>от ` + npoDate(v) + `</span></p>
+<div class="right">
+<div>` + npoShown(pictureText(v.doc, "npo_addr_pos"), "______________________________") + `</div>
+<div>` + npoShown(pictureText(v.doc, "npo_addr_org"), "______________________________") + `</div>
+<div>` + npoShown(pictureText(v.doc, "npo_addr_name"), "______________________________") + `</div>
+</div>
+` + titleLine + `
+<div class="body">` + npoShown(v.doc.Body, "") + `</div>
+<div class="sign"><div>` + npoShown(pos, "Должность") + ` ` + e(v.orgName()) + `</div><div>__________ ` + npoShown(name, "") + `</div></div>
+<div class="sign"><div>` + npoShown(pos2, "Должность") + `</div><div>__________ ` + npoShown(name2, "") + `</div></div>
+<p>М.П.</p>
+<p>Исполнитель: ` + npoShown(execPos, "____________________") + `</p>
+<p>` + npoShown(execName, "____________________") + `</p>
+<p>Тел.: ` + npoShown(pictureText(v.doc, "npo_exec_phone"), "____________________") + `</p>`
+}
+
+func npoOrderBody(v printView, kind, verb, formCode string) string {
+	place := pictureText(v.doc, "npo_place")
+	if place == "" {
+		place = npoPlaceDefault
+	}
+	pos := pictureText(v.doc, "npo_sign_pos")
+	name := pictureText(v.doc, "npo_sign_name")
+	if pos == "" {
+		pos = "Директор"
+	}
+	formLine := ""
+	if formCode != "" {
+		formLine = `<p class="hr-right">` + html.EscapeString(formCode) + `</p>`
+	}
+	responsible := pictureText(v.doc, "npo_responsible")
+	responsibleLine := ""
+	if responsible != "" || formCode != "" {
+		responsibleLine = `<p>Ответственный: ` + npoShown(responsible, "____________________") + `</p>`
+	}
+	agreed := pictureText(v.doc, "npo_agreed")
+	agreedLine := ""
+	if formCode == "" {
+		agreedLine = `<p>Согласовано ` + npoShown(agreed, "____________________") + `</p>`
+	}
+	effective := pictureText(v.doc, "npo_effective")
+	effectiveLine := ""
+	if formCode == "" {
+		if effective == "" {
+			effective = "Настоящий приказ вступает в силу со дня подписания и подлежит исполнению в установленном порядке."
+		}
+		effectiveLine = `<div class="body">` + html.EscapeString(effective) + `</div>`
+	}
+	return formLine + `<p class="org">` + e(v.orgName()) + `</p>
+<h1>` + kind + `</h1>
+<p class="meta"><span>` + npoDate(v) + `</span><span>№ ` + e(v.reg()) + `</span></p>
+<p class="details">` + html.EscapeString(place) + `</p>
+<div class="rule"></div>
+<p style="text-align:center"><strong>` + npoQuoted(v.doc.Title) + `</strong></p>
+<div class="body">` + npoShown(pictureText(v.doc, "npo_preamble"), "") + `</div>
+<p style="text-align:center"><strong>` + verb + `</strong></p>
+<div class="body">` + npoShown(v.doc.Body, "") + `</div>
+` + responsibleLine + `
+<p>Контроль за исполнением возложить на ` + npoShown(pictureText(v.doc, "npo_control"), "____________________") + `.</p>
+` + effectiveLine + `
+<div class="sign"><div>` + html.EscapeString(pos) + `</div><div>` + npoShown(name, "____________________") + `</div></div>
+` + agreedLine
 }
 
 func letterBody(v printView, kind string) string {

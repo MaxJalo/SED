@@ -57,8 +57,8 @@ func TestStandardStepCannotBeEditedOrRemoved(t *testing.T) {
 	}
 
 	tplExisting := []RouteTemplateStep{{ID: "t1", OrderNo: 1, Kind: "approval", Caption: "Юридический отдел", AssigneeRole: "approver", IsStandardLocked: true}}
-	if err := validateTemplateLockedSteps(tplExisting, []RouteTemplateStep{{ID: "t1", OrderNo: 1, Kind: "signing", Caption: "Юридический отдел", AssigneeRole: "approver", IsStandardLocked: true}}); !errors.Is(err, ErrConflict) {
-		t.Fatalf("нельзя менять тип стандартного шага в шаблоне, получено: %v", err)
+	if err := validateTemplateLockedSteps(tplExisting, []RouteTemplateStep{{ID: "t1", OrderNo: 1, Kind: "signing", Caption: "Юридический отдел", AssigneeRole: "approver", IsStandardLocked: true}}); err != nil {
+		t.Fatalf("конструктор шаблона может сменить тип стандартного шага, получено: %v", err)
 	}
 
 	baseOnly := []existingStepMeta{

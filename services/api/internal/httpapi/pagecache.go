@@ -88,6 +88,15 @@ func (c *pageCache) set(key string, body []byte) {
 	c.mu.Unlock()
 }
 
+func (c *pageCache) drop(key string) {
+	if c == nil || key == "" {
+		return
+	}
+	c.mu.Lock()
+	delete(c.entries, key)
+	c.mu.Unlock()
+}
+
 func (c *pageCache) forget(userID string) {
 	if c == nil || userID == "" {
 		return

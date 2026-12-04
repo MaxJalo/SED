@@ -58,10 +58,15 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
     ports:
       - "${PROXY_PORT:-8000}:80"
       - "${PROXY_TLS_PORT:-8443}:443"
     volumes:
+      - ./deploy/reverse-proxy/nginx.main.conf:/etc/nginx/nginx.conf:ro
       - ./deploy/reverse-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./deploy/reverse-proxy/certs:/etc/nginx/certs:ro
       - ./web/public:/usr/share/nginx/html:ro

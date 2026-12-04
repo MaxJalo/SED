@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -23,20 +26,45 @@ var routeBasis = map[string]string{
 	"ткп":               "Тот же маршрут, что у исходящего.",
 	"счет":              "Проверка реквизитов и отражение в учёте.",
 	"акт":               "Согласование, подписание своей стороны и исполнение. У контрагента своя карточка.",
+	"график_запуска":    "Проверка РПО, согласование заинтересованных, инвестор только при финансировании, утверждение и ознакомление.",
+	"распоряжение_о_начале": "Куратор, РПО, заказчик, инвестор при финансировании, утверждение, совещание и задача руководителю проекта. Регистрации в этом маршруте нет.",
+	"приказ_о_начале":       "Проверка комплекта, проектные роли, инвестор и портфель по флагам, утверждение, регистрация и задача руководителю проекта.",
+	"приказ_об_изменении":   "Анализ, комитет, проверка РПО, финансы только при изменении бюджета, роли, утверждение, регистрация и обновление плана.",
+	"акт_проекта":           "Качество, производство, продажи и ПСД только по флагам акта, затем РПО, архив, финансы, роли и закрытие.",
+	"бддс":                  "Затраты, ДДС, резерв по флагу, подпись инвестора и только затем главный бухгалтер.",
+	"заключение_фс":         "Расчёт, виза начальника, подпись финансового директора, затем согласование куратора, заказчика и инвестора.",
+}
+
+type RouteSpawn struct {
+	Target       string `json:"target"`
+	AuthorUserID string `json:"author_user_id"`
+}
+
+type TypeAction struct {
+	Label    string `json:"label"`
+	Kind     string `json:"kind"`
+	Decision string `json:"decision"`
+	Reason   bool   `json:"reason"`
+	Primary  bool   `json:"primary"`
 }
 
 type RouteTemplateStep struct {
-	ID               string `json:"id"`
-	OrderNo          int    `json:"order_no"`
-	ParallelGroup    *int   `json:"parallel_group"`
-	Kind             string `json:"kind"`
-	Caption          string `json:"caption"`
-	AssigneeRole     string `json:"assignee_role"`
-	DueDays          int    `json:"due_days"`
-	Blocking         bool   `json:"blocking"`
-	IsMandatory      bool   `json:"is_mandatory"`
-	IsOrderLocked    bool   `json:"is_order_locked"`
-	IsStandardLocked bool   `json:"is_standard_locked,omitempty"`
+	ID               string       `json:"id"`
+	OrderNo          int          `json:"order_no"`
+	ParallelGroup    *int         `json:"parallel_group"`
+	Kind             string       `json:"kind"`
+	Caption          string       `json:"caption"`
+	AssigneeRole     string       `json:"assignee_role"`
+	AssigneeUserID   string       `json:"assignee_user_id,omitempty"`
+	AssigneePosition string       `json:"assignee_position,omitempty"`
+	DueDays          int          `json:"due_days"`
+	Blocking         bool         `json:"blocking"`
+	ConditionRule    string       `json:"condition_rule,omitempty"`
+	IsMandatory      bool         `json:"is_mandatory"`
+	IsOrderLocked    bool         `json:"is_order_locked"`
+	IsStandardLocked bool         `json:"is_standard_locked,omitempty"`
+	IsAffirmation    bool         `json:"is_affirmation,omitempty"`
+	Spawns           []RouteSpawn `json:"spawns,omitempty"`
 }
 
 type RouteTemplate struct {
@@ -105,10 +133,11 @@ func (s *Store) GrantedRolesByUser(ctx context.Context) (map[string][]string, er
 
 func validateRoleGrant(role string) error {
 	switch role {
-	case "read", "write", "edit":
+	case "read", "write", "edit",
+		"author", "clerk", "manager", "approver", "signer", "executor", "observer", "controller", "admin":
 		return nil
 	default:
-		return fmt.Errorf("%w: допустимы только права read, write, edit (получено %s)", ErrInvalid, role)
+		return fmt.Errorf("%w: недопустимая роль %s", ErrInvalid, role)
 	}
 }
 
@@ -119,8 +148,10 @@ func validatePermissionSet(perms []string) ([]string, error) {
 		if p == "" {
 			continue
 		}
-		if err := validateRoleGrant(p); err != nil {
-			return nil, err
+		switch p {
+		case "read", "write", "edit":
+		default:
+			return nil, fmt.Errorf("%w: в наборе прав только чтение, запись и изменение", ErrInvalid)
 		}
 		if !seen[p] {
 			seen[p] = true
@@ -219,6 +250,7 @@ func (s *Store) SetUserPermissions(ctx context.Context, actor Actor, colleagues 
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM role_grants
 		WHERE user_id = $1 AND organization_code = $2
+		  AND role IN ('read', 'write', 'edit')
 	`, userID, actor.OrganizationCode); err != nil {
 		return err
 	}
@@ -279,8 +311,10 @@ func (s *Store) RevokeRole(ctx context.Context, actor Actor, grantID string) (st
 func (s *Store) ListRouteTemplates(ctx context.Context, actor Actor) ([]RouteTemplate, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id::text, t.code, t.name, COALESCE(r.created_by, ''),
-		       s.id::text, s.order_no, s.parallel_group, s.kind, COALESCE(s.caption, ''), COALESCE(s.assignee_role, ''), COALESCE(s.due_days, 2), s.is_blocking,
-		       s.is_mandatory, s.is_order_locked, COALESCE(s.is_standard_locked, false)
+		       s.id::text, s.order_no, s.parallel_group, s.kind, COALESCE(s.caption, ''), COALESCE(s.assignee_role, ''), COALESCE(s.assignee_user_id, ''), COALESCE(s.assignee_position, ''),
+		       COALESCE(s.due_days, 2), s.is_blocking, COALESCE(s.condition_rule, ''),
+		       s.is_mandatory, s.is_order_locked, COALESCE(s.is_standard_locked, false),
+		       COALESCE(s.is_affirmation, false), COALESCE(s.spawns, '[]'::jsonb)
 		FROM routes r
 		JOIN document_types t ON t.id = r.type_id
 		LEFT JOIN route_steps s ON s.route_id = r.id
@@ -298,10 +332,11 @@ func (s *Store) ListRouteTemplates(ctx context.Context, actor Actor) ([]RouteTem
 		var stepID *string
 		var orderNo *int
 		var parallel *int
-		var kind, caption, role *string
+		var kind, caption, role, assigneeUser, assigneePosition, condition *string
 		var due *int
-		var blocking, mandatory, orderLocked, standardLocked *bool
-		if err := rows.Scan(&id, &code, &name, &createdBy, &stepID, &orderNo, &parallel, &kind, &caption, &role, &due, &blocking, &mandatory, &orderLocked, &standardLocked); err != nil {
+		var blocking, mandatory, orderLocked, standardLocked, affirmation *bool
+		var spawnsRaw []byte
+		if err := rows.Scan(&id, &code, &name, &createdBy, &stepID, &orderNo, &parallel, &kind, &caption, &role, &assigneeUser, &assigneePosition, &due, &blocking, &condition, &mandatory, &orderLocked, &standardLocked, &affirmation, &spawnsRaw); err != nil {
 			return nil, err
 		}
 		item := byID[id]
@@ -326,11 +361,26 @@ func (s *Store) ListRouteTemplates(ctx context.Context, actor Actor) ([]RouteTem
 		if standardLocked != nil {
 			step.IsStandardLocked = *standardLocked
 		}
+		if affirmation != nil {
+			step.IsAffirmation = *affirmation
+		}
+		if len(spawnsRaw) > 0 {
+			_ = json.Unmarshal(spawnsRaw, &step.Spawns)
+		}
 		if caption != nil {
 			step.Caption = *caption
 		}
 		if role != nil {
 			step.AssigneeRole = *role
+		}
+		if assigneeUser != nil {
+			step.AssigneeUserID = *assigneeUser
+		}
+		if assigneePosition != nil {
+			step.AssigneePosition = *assigneePosition
+		}
+		if condition != nil {
+			step.ConditionRule = *condition
 		}
 		if due != nil {
 			step.DueDays = *due
@@ -356,9 +406,16 @@ func validateTemplateSteps(steps []RouteTemplateStep) error {
 	}
 	for _, step := range steps {
 		switch step.Kind {
-		case "approval", "signing", "execution", "acknowledgment", "resolution", "review":
+		case "approval", "signing", "execution", "acknowledgment", "resolution", "review", "registration":
 		default:
 			return fmt.Errorf("%w: недопустимый тип шага %s", ErrInvalid, step.Kind)
+		}
+		switch step.ConditionRule {
+		case "", "customer_contract", "addressee_above", "skip_no_manager",
+			"has_funding", "in_portfolio", "has_reserve", "budget_changed",
+			"act_quality", "act_production", "act_sales", "act_psd":
+		default:
+			return fmt.Errorf("%w: неизвестное условие этапа %s", ErrInvalid, step.ConditionRule)
 		}
 		switch step.AssigneeRole {
 		case "author", "clerk", "manager", "approver", "signer", "executor", "observer", "controller":
@@ -370,6 +427,21 @@ func validateTemplateSteps(steps []RouteTemplateStep) error {
 		}
 		if step.DueDays < 0 || step.DueDays > 60 {
 			return fmt.Errorf("%w: срок этапа от 0 до 60 рабочих дней", ErrInvalid)
+		}
+		if step.IsAffirmation && step.Kind != "signing" {
+			return fmt.Errorf("%w: утверждение хранится как подписание", ErrInvalid)
+		}
+		cards := 0
+		for _, spawn := range step.Spawns {
+			if strings.TrimSpace(spawn.AuthorUserID) == "" || strings.TrimSpace(spawn.Target) == "" {
+				return fmt.Errorf("%w: строка создаваемого документа сохраняется только вместе с сотрудником", ErrInvalid)
+			}
+			if spawn.Target == projectCardSpawn {
+				cards++
+			}
+		}
+		if cards > 1 {
+			return fmt.Errorf("%w: у утверждения одна карточка проекта", ErrInvalid)
 		}
 	}
 	return nil
@@ -383,24 +455,8 @@ func canSaveRouteTemplate(actor Actor, createdBy string) bool {
 }
 
 func validateTemplateLockedSteps(existing []RouteTemplateStep, next []RouteTemplateStep) error {
-	byID := make(map[string]RouteTemplateStep, len(next))
-	for _, s := range next {
-		if s.ID != "" {
-			byID[s.ID] = s
-		}
-	}
-	for _, ex := range existing {
-		if !ex.IsMandatory && !ex.IsStandardLocked {
-			continue
-		}
-		in, ok := byID[ex.ID]
-		if !ok {
-			return fmt.Errorf("%w: нельзя удалить обязательный или стандартный шаг (%s)", ErrConflict, ex.Kind)
-		}
-		if in.Kind != ex.Kind || in.AssigneeRole != ex.AssigneeRole || (ex.IsStandardLocked && in.Caption != ex.Caption) {
-			return fmt.Errorf("%w: стандартный или обязательный шаг нельзя изменять, можно только добавить", ErrConflict)
-		}
-	}
+	_ = existing
+	_ = next
 	return nil
 }
 
@@ -474,13 +530,32 @@ func (s *Store) SaveRouteTemplate(ctx context.Context, actor Actor, routeID stri
 		if step.ParallelGroup != nil {
 			parallel = *step.ParallelGroup
 		}
+		for _, spawn := range step.Spawns {
+			if spawn.Target == projectCardSpawn {
+				continue
+			}
+			var known bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM document_types WHERE code = $1)`, spawn.Target).Scan(&known); err != nil {
+				return RouteTemplate{}, err
+			}
+			if !known {
+				return RouteTemplate{}, fmt.Errorf("%w: неизвестный вид для создания %s", ErrInvalid, spawn.Target)
+			}
+		}
+		rawSpawns, err := json.Marshal(step.Spawns)
+		if err != nil {
+			return RouteTemplate{}, err
+		}
+		if step.Spawns == nil {
+			rawSpawns = []byte("[]")
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO route_steps (
-				id, route_id, order_no, parallel_group, kind, caption, is_blocking, sla_enabled, due_days, condition_rule, assignee_role, is_mandatory, is_standard_locked
+				id, route_id, order_no, parallel_group, kind, caption, is_blocking, sla_enabled, due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_mandatory, is_order_locked, is_standard_locked, is_affirmation, spawns
 			) VALUES (
-				gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6, $6, $7, '', $8, $9, $10
+				gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6, $6, $7, $8, NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15, $16::jsonb
 			)
-		`, routeID, step.OrderNo, parallel, step.Kind, step.Caption, step.Blocking, step.DueDays, step.AssigneeRole, step.IsMandatory, step.IsStandardLocked); err != nil {
+		`, routeID, step.OrderNo, parallel, step.Kind, step.Caption, step.Blocking, step.DueDays, step.ConditionRule, step.AssigneeRole, step.AssigneeUserID, step.AssigneePosition, step.IsMandatory, step.IsOrderLocked, step.IsStandardLocked, step.IsAffirmation, rawSpawns); err != nil {
 			return RouteTemplate{}, err
 		}
 	}
@@ -503,4 +578,314 @@ func (s *Store) SaveRouteTemplate(ctx context.Context, actor Actor, routeID stri
 		}
 	}
 	return RouteTemplate{}, ErrNotFound
+}
+
+func processTypeCode(name string) (string, error) {
+	raw := strings.TrimSpace(name)
+	if raw == "" {
+		return "", fmt.Errorf("%w: укажите название типа", ErrInvalid)
+	}
+	if len([]rune(raw)) > 80 {
+		return "", fmt.Errorf("%w: название длиннее 80 знаков", ErrInvalid)
+	}
+	var slug strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(raw) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			slug.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && slug.Len() > 0 {
+			slug.WriteByte('_')
+			dash = true
+		}
+	}
+	code := strings.Trim(slug.String(), "_")
+	if code == "" {
+		return "", fmt.Errorf("%w: название должно содержать буквы", ErrInvalid)
+	}
+	code = "процесс_" + code
+	if len([]rune(code)) > 80 {
+		code = strings.Trim(string([]rune(code)[:80]), "_")
+	}
+	return code, nil
+}
+
+func (s *Store) CreateRouteProcess(ctx context.Context, actor Actor, name string) (RouteTemplate, error) {
+	if !actor.has("clerk") && !actor.has("admin") && !actor.has("manager") {
+		return RouteTemplate{}, ErrForbidden
+	}
+	title := strings.TrimSpace(name)
+	base, err := processTypeCode(title)
+	if err != nil {
+		return RouteTemplate{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return RouteTemplate{}, err
+	}
+	defer tx.Rollback(ctx)
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM document_types WHERE lower(name) = lower($1))`, title).Scan(&taken); err != nil {
+		return RouteTemplate{}, err
+	}
+	if taken {
+		return RouteTemplate{}, fmt.Errorf("%w: тип с таким названием уже есть", ErrInvalid)
+	}
+	var typeID string
+	var code string
+	for n := 0; n < 20; n++ {
+		code = base
+		if n > 0 {
+			code = fmt.Sprintf("%s_%d", base, n+1)
+		}
+		err = tx.QueryRow(ctx, `
+			INSERT INTO document_types (id, code, name, stream_kind)
+			VALUES (gen_random_uuid(), $1, $2, 'внутренний')
+			ON CONFLICT (code) DO NOTHING
+			RETURNING id::text
+		`, code, title).Scan(&typeID)
+		if err == pgx.ErrNoRows {
+			continue
+		}
+		if err != nil {
+			return RouteTemplate{}, err
+		}
+		break
+	}
+	if typeID == "" {
+		return RouteTemplate{}, fmt.Errorf("%w: не удалось подобрать код типа", ErrInvalid)
+	}
+	var routeID string
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO routes (id, type_id, document_id, template_id, is_template, status, created_by)
+		VALUES (gen_random_uuid(), $1::uuid, NULL, NULL, true, 'действует', $2)
+		RETURNING id::text
+	`, typeID, actor.UserID).Scan(&routeID); err != nil {
+		return RouteTemplate{}, err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_log (id, document_id, user_id, action, reason)
+		VALUES (gen_random_uuid(), NULL, $1, 'тип', $2)
+	`, actor.UserID, "создан тип процесса "+title); err != nil {
+		return RouteTemplate{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return RouteTemplate{}, err
+	}
+	items, err := s.ListRouteTemplates(ctx, actor)
+	if err != nil {
+		return RouteTemplate{}, err
+	}
+	for _, item := range items {
+		if item.ID == routeID {
+			return item, nil
+		}
+	}
+	return RouteTemplate{}, ErrNotFound
+}
+
+func isCustomProcess(code string) bool {
+	return strings.HasPrefix(code, "процесс_")
+}
+
+func validateTypeActions(actions []TypeAction) error {
+	if len(actions) > 12 {
+		return fmt.Errorf("%w: не больше 12 кнопок", ErrInvalid)
+	}
+	for _, action := range actions {
+		action.Label = strings.TrimSpace(action.Label)
+		if action.Label == "" || len([]rune(action.Label)) > 40 {
+			return fmt.Errorf("%w: у кнопки нужна подпись до 40 знаков", ErrInvalid)
+		}
+		if _, err := decisionState(action.Kind, Decision{Decision: action.Decision, Reason: "причина", RecommendationText: "текст"}); err != nil {
+			return fmt.Errorf("%w: кнопка «%s» не подходит этому шагу", ErrInvalid, action.Label)
+		}
+	}
+	return nil
+}
+
+func (s *Store) SaveTypeActions(ctx context.Context, actor Actor, routeID string, actions []TypeAction) error {
+	if actions == nil {
+		actions = []TypeAction{}
+	}
+	if err := validateTypeActions(actions); err != nil {
+		return err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var typeID, code, createdBy string
+	err = tx.QueryRow(ctx, `
+		SELECT t.id::text, t.code, COALESCE(r.created_by, '')
+		FROM routes r
+		JOIN document_types t ON t.id = r.type_id
+		WHERE r.id = $1::uuid AND r.is_template = true AND r.status = 'действует'
+	`, routeID).Scan(&typeID, &code, &createdBy)
+	if err == pgx.ErrNoRows {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !actor.has("clerk") && !actor.has("admin") && !(isCustomProcess(code) && canSaveRouteTemplate(actor, createdBy)) {
+		return ErrForbidden
+	}
+	raw, err := json.Marshal(actions)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_types SET actions = $2::jsonb WHERE id = $1::uuid`, typeID, raw); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_log (id, document_id, user_id, action, reason)
+		VALUES (gen_random_uuid(), NULL, $1, 'тип', $2)
+	`, actor.UserID, "кнопки типа "+code); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Store) customProcess(ctx context.Context, tx pgx.Tx, actor Actor, routeID string) (typeID, code, createdBy string, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT t.id::text, t.code, COALESCE(r.created_by, '')
+		FROM routes r
+		JOIN document_types t ON t.id = r.type_id
+		WHERE r.id = $1::uuid AND r.is_template = true AND r.status = 'действует'
+	`, routeID).Scan(&typeID, &code, &createdBy)
+	if err == pgx.ErrNoRows {
+		return "", "", "", ErrNotFound
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	if !isCustomProcess(code) {
+		return "", "", "", fmt.Errorf("%w: системный вид не изменяется", ErrForbidden)
+	}
+	if !canSaveRouteTemplate(actor, createdBy) {
+		return "", "", "", fmt.Errorf("%w: менять чужой тип может только канцелярия", ErrForbidden)
+	}
+	return typeID, code, createdBy, nil
+}
+
+func (s *Store) RenameRouteProcess(ctx context.Context, actor Actor, routeID, name string) (RouteTemplate, error) {
+	if !actor.has("clerk") && !actor.has("admin") && !actor.has("manager") {
+		return RouteTemplate{}, ErrForbidden
+	}
+	title := strings.TrimSpace(name)
+	if _, err := processTypeCode(title); err != nil {
+		return RouteTemplate{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return RouteTemplate{}, err
+	}
+	defer tx.Rollback(ctx)
+	typeID, _, _, err := s.customProcess(ctx, tx, actor, routeID)
+	if err != nil {
+		return RouteTemplate{}, err
+	}
+	var taken bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM document_types WHERE lower(name) = lower($1) AND id <> $2::uuid)
+	`, title, typeID).Scan(&taken); err != nil {
+		return RouteTemplate{}, err
+	}
+	if taken {
+		return RouteTemplate{}, fmt.Errorf("%w: тип с таким названием уже есть", ErrInvalid)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_types SET name = $2 WHERE id = $1::uuid`, typeID, title); err != nil {
+		return RouteTemplate{}, err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_log (id, document_id, user_id, action, reason)
+		VALUES (gen_random_uuid(), NULL, $1, 'тип', $2)
+	`, actor.UserID, "переименован тип процесса в "+title); err != nil {
+		return RouteTemplate{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return RouteTemplate{}, err
+	}
+	items, err := s.ListRouteTemplates(ctx, actor)
+	if err != nil {
+		return RouteTemplate{}, err
+	}
+	for _, item := range items {
+		if item.ID == routeID {
+			return item, nil
+		}
+	}
+	return RouteTemplate{}, ErrNotFound
+}
+
+func (s *Store) DeleteRouteProcess(ctx context.Context, actor Actor, routeID string) error {
+	if !actor.has("clerk") && !actor.has("admin") && !actor.has("manager") {
+		return ErrForbidden
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	typeID, code, _, err := s.customProcess(ctx, tx, actor, routeID)
+	if err != nil {
+		return err
+	}
+	var docs int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM documents WHERE type_id = $1::uuid`, typeID).Scan(&docs); err != nil {
+		return err
+	}
+	if docs > 0 {
+		return fmt.Errorf("%w: по этому типу уже есть документы", ErrConflict)
+	}
+	var live int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM routes WHERE type_id = $1::uuid AND is_template = false`, typeID).Scan(&live); err != nil {
+		return err
+	}
+	if live > 0 {
+		return fmt.Errorf("%w: по этому типу уже есть маршруты", ErrConflict)
+	}
+	var linked int
+	if err := tx.QueryRow(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM document_subtypes WHERE type_code = $1) +
+			(SELECT COUNT(*) FROM document_templates WHERE type_code = $1)
+	`, code).Scan(&linked); err != nil {
+		return err
+	}
+	if linked > 0 {
+		return fmt.Errorf("%w: у типа есть подвиды или бланки", ErrConflict)
+	}
+	var spawned bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM route_steps
+			WHERE COALESCE(spawns, '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('target', $1::text))
+		)
+	`, code).Scan(&spawned); err != nil {
+		return err
+	}
+	if spawned {
+		return fmt.Errorf("%w: тип указан в создании документов другого маршрута", ErrConflict)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM route_steps WHERE route_id = $1::uuid`, routeID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM routes WHERE id = $1::uuid`, routeID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM document_types WHERE id = $1::uuid AND code = $2`, typeID, code); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_log (id, document_id, user_id, action, reason)
+		VALUES (gen_random_uuid(), NULL, $1, 'тип', $2)
+	`, actor.UserID, "удалён тип процесса "+code); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

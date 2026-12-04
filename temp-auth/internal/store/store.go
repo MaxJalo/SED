@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 )
@@ -202,6 +203,78 @@ func (s *Store) FindUserByRole(role string) (User, error) {
 		}
 	}
 	return User{}, ErrUserNotFound
+}
+
+type OrgUnit struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	ParentID string `json:"parent_id"`
+	HeadFIO  string `json:"head_fio"`
+}
+
+type OrgMember struct {
+	UserID   string `json:"user_id"`
+	FIO      string `json:"fio"`
+	Position string `json:"position"`
+	UnitID   string `json:"unit_id"`
+}
+
+type OrgMap struct {
+	Units   []OrgUnit   `json:"units"`
+	Members []OrgMember `json:"members"`
+}
+
+func (s *Store) OrgMap(orgCode string) OrgMap {
+	units := map[string]*OrgUnit{}
+	members := []OrgMember{}
+	reports := map[string]map[string]int{}
+	for _, user := range s.ListDirectory(orgCode) {
+		if user.DepartmentCode == "" || user.DepartmentName == "" || user.DepartmentName == "Администрирование" {
+			continue
+		}
+		unit := units[user.DepartmentCode]
+		if unit == nil {
+			unit = &OrgUnit{ID: user.DepartmentCode, Name: user.DepartmentName, ParentID: user.DepartmentParentCode}
+			units[user.DepartmentCode] = unit
+		} else if unit.ParentID == "" && user.DepartmentParentCode != "" {
+			unit.ParentID = user.DepartmentParentCode
+		}
+		members = append(members, OrgMember{
+			UserID:   user.UserID,
+			FIO:      user.FullName,
+			Position: user.Position,
+			UnitID:   user.DepartmentCode,
+		})
+		if user.ManagerID != "" && user.ManagerID != user.UserID {
+			if reports[user.DepartmentCode] == nil {
+				reports[user.DepartmentCode] = map[string]int{}
+			}
+			reports[user.DepartmentCode][user.ManagerID]++
+		}
+	}
+	names := map[string]string{}
+	home := map[string]string{}
+	for _, member := range members {
+		names[member.UserID] = member.FIO
+		home[member.UserID] = member.UnitID
+	}
+	outUnits := make([]OrgUnit, 0, len(units))
+	for _, unit := range units {
+		if unit.ParentID == unit.ID || units[unit.ParentID] == nil {
+			unit.ParentID = ""
+		}
+		best, bestN := "", 0
+		for id, count := range reports[unit.ID] {
+			if home[id] == unit.ID && count > bestN {
+				best, bestN = id, count
+			}
+		}
+		unit.HeadFIO = names[best]
+		outUnits = append(outUnits, *unit)
+	}
+	sort.Slice(outUnits, func(i, j int) bool { return outUnits[i].Name < outUnits[j].Name })
+	sort.Slice(members, func(i, j int) bool { return members[i].FIO < members[j].FIO })
+	return OrgMap{Units: outUnits, Members: members}
 }
 
 func (s *Store) ListDirectory(orgCode string) []User {

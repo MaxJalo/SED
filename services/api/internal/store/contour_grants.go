@@ -11,10 +11,11 @@ import (
 )
 
 const (
-	ContourLevelView   = "view"
-	ContourLevelCards  = "cards"
-	ContourLevelLead   = "lead"
-	ContourLevelManage = "manage"
+	ContourLevelView     = "view"
+	ContourLevelCards    = "cards"
+	ContourLevelLead     = "lead"
+	ContourLevelManage   = "manage"
+	ProjectContourDomain = "проекты"
 )
 
 var validDomains = map[string]bool{
@@ -25,6 +26,17 @@ var validDomains = map[string]bool{
 	"кб":           true,
 	"качество":     true,
 	"кадры":        true,
+	"проекты":      true,
+}
+
+func IsProjectType(typeCode string) bool {
+	switch typeCode {
+	case "график_запуска", "распоряжение_о_начале", "приказ_о_начале", "приказ_об_изменении",
+		"акт_проекта", "бддс", "заключение_фс":
+		return true
+	default:
+		return false
+	}
 }
 
 type ContourGrant struct {
@@ -78,6 +90,9 @@ func (a Actor) contourLevel(domain string) string {
 }
 
 func (a Actor) hasContour(domain, minLevel string) bool {
+	if domain == ProjectContourDomain && contourRank(minLevel) <= contourRank(ContourLevelCards) {
+		return true
+	}
 	return contourRank(a.contourLevel(domain)) >= contourRank(minLevel)
 }
 
@@ -96,7 +111,10 @@ func (a Actor) hasContourForType(domain, minLevel, typeCode string) bool {
 }
 
 func (a Actor) hasAnyContour(minLevel string) bool {
-	for _, level := range a.ContourLevels {
+	for domain, level := range a.ContourLevels {
+		if domain == ProjectContourDomain && contourRank(level) <= contourRank(ContourLevelCards) {
+			continue
+		}
 		if contourRank(level) >= contourRank(minLevel) {
 			return true
 		}
@@ -151,7 +169,13 @@ func (s *Store) UserContourGrantsWithTypes(ctx context.Context, userID, orgCode 
 			typeMap[domain] = typeCodes
 		}
 	}
-	return out, typeMap, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	if contourRank(out[ProjectContourDomain]) < contourRank(ContourLevelCards) {
+		out[ProjectContourDomain] = ContourLevelCards
+	}
+	return out, typeMap, nil
 }
 
 func (s *Store) ListContourGrants(ctx context.Context, actor Actor) ([]ContourGrant, error) {
@@ -294,6 +318,9 @@ func (s *Store) DepartmentHeadInDomain(ctx context.Context, orgCode, domain stri
 	}
 	if domain == "" {
 		domain = "общий"
+	}
+	if domain == ProjectContourDomain {
+		return head
 	}
 	var level string
 	err := s.pool.QueryRow(ctx, `

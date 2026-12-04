@@ -12,10 +12,19 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Maxjalo/SED/services/api/internal/auth"
 	"github.com/Maxjalo/SED/services/api/internal/orch"
 	"github.com/Maxjalo/SED/services/api/internal/store"
+)
+
+const (
+	directoryCacheKey = "directory"
+	routeCacheKey     = "route-templates"
+	staffCacheTTL     = 30 * time.Second
+	filesCooldown     = 5 * time.Minute
 )
 
 type Server struct {
@@ -25,6 +34,14 @@ type Server struct {
 	pages  *pageCache
 	actors *actorCache
 	mux    *http.ServeMux
+
+	staffMu    sync.Mutex
+	staff      []store.Colleague
+	staffUntil time.Time
+
+	filesMu      sync.Mutex
+	filesRunning bool
+	filesNext    time.Time
 }
 
 func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http.Handler {
@@ -37,6 +54,9 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	})
 	s.mux.HandleFunc("GET /v1/profile", s.authed(s.profile))
 	s.mux.HandleFunc("GET /v1/directory", s.authed(s.directory))
+	s.mux.HandleFunc("GET /v1/org-map", s.authed(s.orgMap))
+	s.mux.HandleFunc("GET /v1/department-links", s.authed(s.listDepartmentLinks))
+	s.mux.HandleFunc("PUT /v1/department-links", s.authed(s.saveDepartmentLink))
 	s.mux.HandleFunc("GET /v1/document-types", s.authed(s.types))
 	s.mux.HandleFunc("GET /v1/subtypes", s.authed(s.subtypes))
 	s.mux.HandleFunc("GET /v1/directions", s.authed(s.listDirections))
@@ -58,6 +78,9 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	s.mux.HandleFunc("GET /v1/organization-profile", s.authed(s.getOrganizationProfile))
 	s.mux.HandleFunc("PUT /v1/organization-profile", s.authed(s.saveOrganizationProfile))
 	s.mux.HandleFunc("GET /v1/route-templates", s.authed(s.listRouteTemplates))
+	s.mux.HandleFunc("POST /v1/route-templates", s.authed(s.createRouteProcess))
+	s.mux.HandleFunc("PATCH /v1/route-templates/{id}", s.authed(s.renameRouteProcess))
+	s.mux.HandleFunc("DELETE /v1/route-templates/{id}", s.authed(s.deleteRouteProcess))
 	s.mux.HandleFunc("PUT /v1/route-templates/{id}", s.authed(s.saveRouteTemplate))
 	s.mux.HandleFunc("GET /v1/calendar", s.authed(s.calendar))
 	s.mux.HandleFunc("GET /v1/calendar/busy", s.authed(s.calendarBusy))
@@ -72,6 +95,11 @@ func New(st *store.Store, authClient *auth.Client, orchClient *orch.Client) http
 	s.mux.HandleFunc("PUT /v1/meetings/{id}/grid", s.authed(s.saveMeetingGrid))
 	s.mux.HandleFunc("GET /v1/documents/{id}/grid", s.authed(s.getDocumentGrid))
 	s.mux.HandleFunc("PUT /v1/documents/{id}/grid", s.authed(s.saveDocumentGrid))
+	s.mux.HandleFunc("GET /v1/project-checklist", s.authed(s.projectChecklist))
+	s.mux.HandleFunc("GET /v1/project-cards", s.authed(s.listProjectCards))
+	s.mux.HandleFunc("POST /v1/project-cards", s.authed(s.createProjectCard))
+	s.mux.HandleFunc("GET /v1/project-cards/{id}", s.authed(s.getProjectCard))
+	s.mux.HandleFunc("PATCH /v1/project-cards/{id}/checklist", s.authed(s.setProjectChecklist))
 	s.mux.HandleFunc("GET /v1/documents", s.authed(s.listDocuments))
 	s.mux.HandleFunc("POST /v1/documents", s.authed(s.createDocument))
 	s.mux.HandleFunc("GET /v1/documents/{id}", s.authed(s.getDocument))
@@ -200,9 +228,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, actor store.Act
 			OrganizationCode: person.OrganizationCode,
 		})
 	}
-	if _, err := s.store.EnsurePersonalFiles(r.Context(), actor, colleagues); err != nil {
-		log.Printf("личные дела %s: %v", actor.OrganizationCode, err)
-	}
+	s.ensurePersonalFilesLater(actor, colleagues)
 	names := make(map[string]string, len(people))
 	for _, p := range people {
 		names[p.UserID] = p.FullName + " (" + p.Position + ")"
@@ -232,13 +258,30 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, actor store.Act
 	})
 }
 
+func (s *Server) orgMap(w http.ResponseWriter, r *http.Request, actor store.Actor, token string) {
+	s.cachedJSON(w, r, "org-map\n"+actor.OrganizationCode, func(ctx context.Context) (any, error) {
+		item, err := s.auth.OrgMap(ctx, token)
+		if err != nil {
+			return nil, err
+		}
+		if item.Units == nil {
+			item.Units = []auth.OrgUnit{}
+		}
+		if item.Members == nil {
+			item.Members = []auth.OrgMember{}
+		}
+		return item, nil
+	})
+}
+
 func (s *Server) directory(w http.ResponseWriter, r *http.Request, _ store.Actor, token string) {
-	people, err := s.auth.Directory(r.Context(), token)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": people})
+	s.cachedJSON(w, r, directoryCacheKey, func(ctx context.Context) (any, error) {
+		people, err := s.auth.Directory(ctx, token)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": people}, nil
+	})
 }
 
 func (s *Server) types(w http.ResponseWriter, r *http.Request, actor store.Actor, _ string) {
@@ -266,6 +309,9 @@ func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request, actor sto
 			TagID:          q.Get("tag_id"),
 			People:         q.Get("people"),
 			Query:          q.Get("q"),
+			AuthorUserID:   q.Get("author_user_id"),
+			CreatedFrom:    q.Get("created_from"),
+			CreatedTo:      q.Get("created_to"),
 		})
 	})
 }
@@ -467,6 +513,13 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, actor store.Acto
 }
 
 func (s *Server) colleagues(r *http.Request, token string) ([]store.Colleague, error) {
+	s.staffMu.Lock()
+	if s.staff != nil && time.Now().Before(s.staffUntil) {
+		out := s.staff
+		s.staffMu.Unlock()
+		return out, nil
+	}
+	s.staffMu.Unlock()
 	people, err := s.auth.Directory(r.Context(), token)
 	if err != nil {
 		return nil, err
@@ -490,7 +543,44 @@ func (s *Server) colleagues(r *http.Request, token string) ([]store.Colleague, e
 			Roles:                store.MergeRoles(person.Roles, grants[person.UserID]),
 		})
 	}
+	s.staffMu.Lock()
+	s.staff = out
+	s.staffUntil = time.Now().Add(staffCacheTTL)
+	s.staffMu.Unlock()
 	return out, nil
+}
+
+func (s *Server) forgetStaff() {
+	s.staffMu.Lock()
+	s.staff = nil
+	s.staffUntil = time.Time{}
+	s.staffMu.Unlock()
+}
+
+func (s *Server) ensurePersonalFilesLater(actor store.Actor, people []store.Colleague) {
+	if !actor.MaintainsPersonalFiles() {
+		return
+	}
+	s.filesMu.Lock()
+	if s.filesRunning || time.Now().Before(s.filesNext) {
+		s.filesMu.Unlock()
+		return
+	}
+	s.filesRunning = true
+	s.filesMu.Unlock()
+	go func() {
+		defer func() {
+			s.filesMu.Lock()
+			s.filesRunning = false
+			s.filesNext = time.Now().Add(filesCooldown)
+			s.filesMu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, err := s.store.EnsurePersonalFiles(ctx, actor, people); err != nil {
+			log.Printf("личные дела %s: %v", actor.OrganizationCode, err)
+		}
+	}()
 }
 
 func (s *Server) dispatch(r *http.Request, effects []store.Effect) {

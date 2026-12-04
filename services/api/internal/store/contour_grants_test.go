@@ -69,8 +69,39 @@ func TestCanCreateInDomain(t *testing.T) {
 	}
 }
 
+func TestProjectContourIsOpenToEveryone(t *testing.T) {
+	observer := Actor{UserID: "u-obs", Roles: []string{"observer"}}
+	if !observer.hasContour(ProjectContourDomain, ContourLevelCards) {
+		t.Fatal("каждый сотрудник открывает карточки проектного контура")
+	}
+	if observer.hasContour(ProjectContourDomain, ContourLevelLead) {
+		t.Fatal("правка чужих проектных карточек требует отдельного права ведения")
+	}
+	if observer.hasContour(ProjectContourDomain, ContourLevelManage) {
+		t.Fatal("управление проектным контуром само не выдаётся")
+	}
+	if observer.hasAnyContour(ContourLevelLead) {
+		t.Fatal("общий доступ к проектам не открывает ведение других контуров")
+	}
+	if !observer.CanCreateType("приказ_о_начале") {
+		t.Fatal("приказ о начале создаёт любой сотрудник")
+	}
+	if observer.CanCreateType("приказ") {
+		t.Fatal("доступ к проектам не даёт создавать общий приказ")
+	}
+	if !observer.CanCreateInDomain("приказ_о_начале", ProjectContourDomain) {
+		t.Fatal("проектный документ создаётся в контуре проекты")
+	}
+	if observer.CanCreateInDomain("приказ_о_начале", "общий") {
+		t.Fatal("проектный документ не создаётся в общем контуре")
+	}
+	if !openByRole(observer, Document{OrganizationCode: observer.OrganizationCode, BusinessDomain: ProjectContourDomain, TypeCode: "бддс"}) {
+		t.Fatal("карточку проекта открывает любой сотрудник организации")
+	}
+}
+
 func TestValidateDomainAndLevel(t *testing.T) {
-	for _, d := range []string{"общий", "продажи", "закупки", "производство", "кб", "качество", "кадры"} {
+	for _, d := range []string{"общий", "продажи", "закупки", "производство", "кб", "качество", "кадры", "проекты"} {
 		if err := validateDomain(d); err != nil {
 			t.Fatalf("expected valid domain %s: %v", d, err)
 		}

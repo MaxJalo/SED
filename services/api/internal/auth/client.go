@@ -113,6 +113,33 @@ func (c *Client) Me(ctx context.Context, token string) (Principal, error) {
 	return principal, nil
 }
 
+type OrgUnit struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	ParentID string `json:"parent_id"`
+	HeadFIO  string `json:"head_fio"`
+}
+
+type OrgMember struct {
+	UserID   string `json:"user_id"`
+	FIO      string `json:"fio"`
+	Position string `json:"position"`
+	UnitID   string `json:"unit_id"`
+}
+
+type OrgMap struct {
+	Units   []OrgUnit   `json:"units"`
+	Members []OrgMember `json:"members"`
+}
+
+func (c *Client) OrgMap(ctx context.Context, token string) (OrgMap, error) {
+	var body OrgMap
+	if err := c.get(ctx, token, "/api/v1/auth/org-map", &body); err != nil {
+		return OrgMap{}, err
+	}
+	return body, nil
+}
+
 func (c *Client) Directory(ctx context.Context, token string) ([]Principal, error) {
 	now := time.Now()
 	c.dirMu.RLock()

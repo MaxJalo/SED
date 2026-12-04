@@ -56,6 +56,9 @@ func (a Actor) CanCreateType(typeCode string) bool {
 	if a.has("admin") {
 		return true
 	}
+	if IsProjectType(typeCode) {
+		return true
+	}
 	if IsHRRequestType(typeCode) {
 		return a.isWorker() || a.hasAnyContour(ContourLevelLead) || a.has("admin")
 	}
@@ -66,9 +69,14 @@ func (a Actor) CanCreateType(typeCode string) bool {
 	if !a.isWorker() && !hasLead {
 		return false
 	}
+	if strings.HasPrefix(typeCode, "процесс_") {
+		return true
+	}
 	switch typeCode {
 	case "служебная_записка", "заявка", "исходящий", "договор",
-		"допсоглашение", "лна", "тз", "ткп", "счет", "акт":
+		"допсоглашение", "лна", "тз", "ткп", "счет", "акт",
+		"график_запуска", "распоряжение_о_начале", "приказ_о_начале", "приказ_об_изменении",
+		"акт_проекта", "бддс", "заключение_фс":
 		return true
 	case "поручение":
 		return a.has("manager") || a.has("clerk") || a.has("admin")
@@ -80,6 +88,9 @@ func (a Actor) CanCreateType(typeCode string) bool {
 }
 
 func (a Actor) CanCreateInDomain(typeCode, domain string) bool {
+	if IsProjectType(typeCode) {
+		return domain == ProjectContourDomain
+	}
 	if IsHRType(typeCode) && domain != HRContourDomain {
 		return false
 	}
@@ -92,8 +103,11 @@ func (a Actor) CanCreateInDomain(typeCode, domain string) bool {
 	if domain == HRContourDomain {
 		return a.has("admin") || a.hasContourForType(HRContourDomain, ContourLevelLead, typeCode)
 	}
-	if domain == "общий" || a.canWrite() || a.has("clerk") || a.has("manager") || a.has("admin") {
+	if a.canWrite() || a.has("clerk") || a.has("manager") || a.has("admin") {
 		return true
+	}
+	if domain == "общий" {
+		return a.isWorker() || a.hasContour(domain, ContourLevelLead)
 	}
 	return a.hasContour(domain, ContourLevelLead)
 }
@@ -109,16 +123,17 @@ func (a Actor) isController() bool { return a.has("controller") }
 func (a Actor) canPause() bool { return a.canEdit() || a.has("admin") }
 
 type TypeInfo struct {
-	Code            string   `json:"code"`
-	Name            string   `json:"name"`
-	StreamKind      string   `json:"stream_kind"`
-	CanCreate       bool     `json:"can_create"`
-	RequiredFields  []string `json:"required_fields"`
-	PrintFormStatus string   `json:"print_form_status"`
-	PrintFormName   string   `json:"print_form_name"`
-	PrintFormSource string   `json:"print_form_source"`
-	PrintFormNote   string   `json:"print_form_note"`
-	PrintFormLayout string   `json:"print_form_layout,omitempty"`
+	Code            string       `json:"code"`
+	Name            string       `json:"name"`
+	StreamKind      string       `json:"stream_kind"`
+	CanCreate       bool         `json:"can_create"`
+	RequiredFields  []string     `json:"required_fields"`
+	Actions         []TypeAction `json:"actions"`
+	PrintFormStatus string       `json:"print_form_status"`
+	PrintFormName   string       `json:"print_form_name"`
+	PrintFormSource string       `json:"print_form_source"`
+	PrintFormNote   string       `json:"print_form_note"`
+	PrintFormLayout string       `json:"print_form_layout,omitempty"`
 }
 
 func RequiredFieldsFor(typeCode string) []string {
@@ -156,7 +171,7 @@ func RequiredFieldsFor(typeCode string) []string {
 }
 
 func (s *Store) Types(ctx context.Context, actor Actor) ([]TypeInfo, error) {
-	rows, err := s.pool.Query(ctx, `SELECT code, name, stream_kind FROM document_types ORDER BY name`)
+	rows, err := s.pool.Query(ctx, `SELECT code, name, stream_kind, COALESCE(actions, '[]'::jsonb) FROM document_types ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -164,8 +179,17 @@ func (s *Store) Types(ctx context.Context, actor Actor) ([]TypeInfo, error) {
 	var out []TypeInfo
 	for rows.Next() {
 		var item TypeInfo
-		if err := rows.Scan(&item.Code, &item.Name, &item.StreamKind); err != nil {
+		var raw []byte
+		if err := rows.Scan(&item.Code, &item.Name, &item.StreamKind, &raw); err != nil {
 			return nil, err
+		}
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &item.Actions); err != nil {
+				return nil, err
+			}
+		}
+		if item.Actions == nil {
+			item.Actions = []TypeAction{}
 		}
 		item.CanCreate = actor.CanCreateType(item.Code)
 		item.RequiredFields = RequiredFieldsFor(item.Code)
@@ -396,7 +420,7 @@ func (s *Store) CreateDocument(ctx context.Context, actor Actor, idemKey, bodyHa
 		}
 		protoBytes = b
 	}
-	if strings.TrimSpace(in.SubtypeCode) == "" && !IsHRType(in.TypeCode) {
+	if strings.TrimSpace(in.SubtypeCode) == "" && !IsHRType(in.TypeCode) && !IsProjectType(in.TypeCode) {
 		earlyDomain := strings.TrimSpace(in.BusinessDomain)
 		if earlyDomain == "" {
 			earlyDomain = "общий"
@@ -443,6 +467,9 @@ func (s *Store) CreateDocument(ctx context.Context, actor Actor, idemKey, bodyHa
 	}
 	if IsHRType(in.TypeCode) {
 		domain = HRContourDomain
+	}
+	if IsProjectType(in.TypeCode) {
+		domain = ProjectContourDomain
 	}
 	if domain == "" {
 		domain = "общий"
@@ -602,6 +629,9 @@ type ListFilter struct {
 	TagID          string
 	People         string
 	Query          string
+	AuthorUserID   string
+	CreatedFrom    string
+	CreatedTo      string
 }
 
 func (s *Store) ListDocuments(ctx context.Context, actor Actor, limit int, cursor string, f ListFilter) (ListPage, error) {
@@ -618,6 +648,12 @@ func (s *Store) ListDocuments(ctx context.Context, actor Actor, limit int, curso
 	qPattern := ""
 	if strings.TrimSpace(f.Query) != "" {
 		qPattern = "%" + strings.TrimSpace(f.Query) + "%"
+	}
+	if err := validFilterDay(f.CreatedFrom); err != nil {
+		return ListPage{}, err
+	}
+	if err := validFilterDay(f.CreatedTo); err != nil {
+		return ListPage{}, err
 	}
 	viewDomains := actor.domainsAtLeast(ContourLevelView)
 	// Для контура кадры применяются отдельные правила приватности.
@@ -639,7 +675,8 @@ func (s *Store) ListDocuments(ctx context.Context, actor Actor, limit int, curso
 		nullTime(cursorTime), nullUUID(cursorID), actor.DepartmentCode, limit + 1,
 		f.SubtypeCode, f.BusinessDomain, f.People, nonHRViewDomains,
 		hrFullView, hrAllowedTypes, hrGeneralTypes, actor.has("manager"),
-		isAdmin, strings.TrimSpace(f.DirectionCode)}
+		isAdmin, strings.TrimSpace(f.DirectionCode),
+		strings.TrimSpace(f.AuthorUserID), strings.TrimSpace(f.CreatedFrom), strings.TrimSpace(f.CreatedTo)}
 	var ids []string
 	var stamps []time.Time
 	if actor.canReadOrg() {
@@ -657,7 +694,7 @@ func (s *Store) ListDocuments(ctx context.Context, actor Actor, limit int, curso
 			return ListPage{}, extraErr
 		}
 		ids, stamps = mergeListIDs(limit+1, ids, stamps, extraIDs, extraStamps)
-		partIDs, partStamps, partErr := s.queryParticipationIDs(ctx, actor, limit+1)
+		partIDs, partStamps, partErr := s.queryParticipationIDs(ctx, args...)
 		if partErr != nil {
 			return ListPage{}, partErr
 		}
@@ -709,7 +746,7 @@ func contourPageSQL() string {
 // Предикат только по столбцам документа, чтобы LIMIT остановился на индексе.
 func openListSQL() string {
 	return `NOT $2::bool AND d.is_confidential = false AND (
-		(d.business_domain <> 'кадры' AND (d.business_domain = 'общий' OR d.business_domain = ANY($17::text[])))
+		(d.business_domain <> 'кадры' AND (d.business_domain = 'общий' OR d.business_domain = 'проекты' OR d.business_domain = ANY($17::text[])))
 		OR (d.business_domain = 'кадры' AND ` + hrContourRowSQL() + `)
 	)`
 }
@@ -718,28 +755,27 @@ func ownDocsSQL() string {
 	return `(d.author_user_id = $3 OR d.addressee_user_id = $3)`
 }
 
-func (s *Store) queryParticipationIDs(ctx context.Context, actor Actor, limit int) ([]string, []time.Time, error) {
+func (s *Store) queryParticipationIDs(ctx context.Context, args ...any) ([]string, []time.Time, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text, created_at FROM (
-			SELECT d.id, d.created_at
+		SELECT d.id::text, d.created_at
+		FROM documents d
+		JOIN document_types t ON t.id = d.type_id
+		WHERE d.organization_code = $1
+		  AND d.id IN (
+			SELECT st.document_id
 			FROM step_tasks st
-			JOIN documents d ON d.id = st.document_id
-			WHERE d.organization_code = $1::text
-			  AND (st.assignee_user_id = $2::text OR st.deputy_for_user_id = $2::text OR st.delegated_from_user_id = $2::text)
+			WHERE st.assignee_user_id = $3 OR st.deputy_for_user_id = $3 OR st.delegated_from_user_id = $3
 			UNION
-			SELECT d.id, d.created_at
+			SELECT dg.document_id
 			FROM document_grants dg
-			JOIN documents d ON d.id = dg.document_id
-			WHERE d.organization_code = $1::text AND dg.user_id = $2::text AND dg.expires_at > now()
+			WHERE dg.user_id = $3 AND dg.expires_at > now()
 			UNION
-			SELECT d.id, d.created_at
+			SELECT ce.protocol_document_id
 			FROM calendar_events ce
-			JOIN documents d ON d.id = ce.protocol_document_id
-			WHERE d.organization_code = $1::text AND (ce.owner_user_id = $2::text OR ce.organizer_user_id = $2::text)
-		) participated
-		ORDER BY created_at DESC, id DESC
-		LIMIT $3::int
-	`, actor.OrganizationCode, actor.UserID, limit)
+			WHERE ce.protocol_document_id IS NOT NULL
+			  AND (ce.owner_user_id = $3 OR ce.organizer_user_id = $3)
+		  )
+		`+listPageFiltersSQL(), args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -765,7 +801,11 @@ func listPageFiltersSQL() string {
 		  AND ($5::text = '' OR t.code = ANY(string_to_array($5, ',')))
 		  AND ($14::text = '' OR d.subtype_code = $14)
 		  AND ($15::text = '' OR d.business_domain = $15)
+		  AND NOT ($4::text = 'внутренний' AND $15::text = '' AND d.business_domain = 'проекты')
 		  AND ($23::text = '' OR d.direction_code = $23)
+		  AND ($24::text = '' OR d.author_user_id = $24)
+		  AND ($25::text = '' OR (d.created_at AT TIME ZONE 'Europe/Moscow')::date >= NULLIF($25::text, '')::date)
+		  AND ($26::text = '' OR (d.created_at AT TIME ZONE 'Europe/Moscow')::date <= NULLIF($26::text, '')::date)
 		  AND ($6::text = '' OR d.status = $6)
 		  AND ($7::text <> 'my' OR d.author_user_id = $3)
 		  AND ($7::text <> 'archive' OR d.status IN ('Исполнен', 'Закрыт (в деле)', 'Отклонён', 'Отозван автором'))
@@ -1141,6 +1181,17 @@ func (s *Store) PatchDocument(ctx context.Context, actor Actor, id string, in Pa
 			return Document{}, ErrForbidden
 		}
 		domain := strings.TrimSpace(*in.BusinessDomain)
+		if IsProjectType(doc.TypeCode) {
+			domain = ProjectContourDomain
+		}
+		if domain == ProjectContourDomain && !IsProjectType(doc.TypeCode) {
+			return Document{}, fmt.Errorf("%w: контур проектов только у проектных документов", ErrInvalid)
+		}
+		if domain != "" {
+			if err := validateDomain(domain); err != nil {
+				return Document{}, err
+			}
+		}
 		if _, err := tx.Exec(ctx, `UPDATE documents SET business_domain = $2, updated_at = now() WHERE id = $1::uuid`, id, domain); err != nil {
 			return Document{}, err
 		}
@@ -1287,6 +1338,9 @@ func (s *Store) PatchDocument(ctx context.Context, actor Actor, id string, in Pa
 		}
 		if in.ProtocolData != nil {
 			merged := map[string]any{}
+			for k, v := range doc.ProtocolData {
+				merged[k] = v
+			}
 			for k, v := range in.ProtocolData {
 				merged[k] = v
 			}
@@ -1618,6 +1672,9 @@ func openByRole(actor Actor, doc Document) bool {
 	if doc.IsConfidential {
 		return actor.has("admin")
 	}
+	if doc.BusinessDomain == ProjectContourDomain {
+		return !doc.IsConfidential
+	}
 	if doc.BusinessDomain == HRContourDomain {
 		if actor.has("admin") || actor.hasContourForType(HRContourDomain, ContourLevelCards, doc.TypeCode) {
 			return true
@@ -1835,7 +1892,7 @@ func loadDocument(ctx context.Context, q querier, id, viewer, viewerDept string)
 
 	if viewer != "" {
 		taskRows, err := q.Query(ctx, `
-			SELECT t.id::text, s.kind, t.state, t.plan_due_at
+			SELECT t.id::text, s.kind, t.state, t.plan_due_at, COALESCE(s.is_affirmation, false)
 			FROM step_tasks t
 			JOIN route_steps s ON s.id = t.step_id
 			WHERE t.document_id = $1::uuid AND t.assignee_user_id = $2 AND t.state = 'назначена'
@@ -1846,7 +1903,7 @@ func loadDocument(ctx context.Context, q querier, id, viewer, viewerDept string)
 		defer taskRows.Close()
 		for taskRows.Next() {
 			var task TaskInfo
-			if err := taskRows.Scan(&task.ID, &task.Kind, &task.State, &task.PlanDueAt); err != nil {
+			if err := taskRows.Scan(&task.ID, &task.Kind, &task.State, &task.PlanDueAt, &task.IsAffirmation); err != nil {
 				return Document{}, err
 			}
 			doc.MyTasks = append(doc.MyTasks, task)
@@ -1981,6 +2038,17 @@ func loadRoutePath(ctx context.Context, q querier, doc Document) ([]RouteStepVie
 		}
 	}
 	return path, rows.Err()
+}
+
+func validFilterDay(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if _, err := time.Parse("2006-01-02", value); err != nil {
+		return fmt.Errorf("%w: дата в фильтре реестра", ErrInvalid)
+	}
+	return nil
 }
 
 func nullTime(value time.Time) any {

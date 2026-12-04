@@ -103,11 +103,11 @@ func cloneDraftRouteOnCreate(ctx context.Context, tx pgx.Tx, docID, typeCode, au
 		INSERT INTO route_steps (
 			id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 			per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-			due_days, condition_rule, assignee_role, assignee_user_id
+			due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 		)
 		SELECT gen_random_uuid(), $2::uuid, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 		       per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-		       due_days, condition_rule, assignee_role, assignee_user_id
+		       due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 		FROM route_steps WHERE route_id = $1::uuid
 	`, templateID, routeID); err != nil {
 		return err
@@ -388,11 +388,11 @@ func startRoute(ctx context.Context, tx pgx.Tx, actor Actor, doc Document, colle
 			INSERT INTO route_steps (
 				id, route_id, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 				per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-				due_days, condition_rule, assignee_role, assignee_user_id
+				due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 			)
 			SELECT gen_random_uuid(), $2::uuid, order_no, parallel_group, join_mode, stop_on_reject, allow_early_sign,
 			       per_file_approval, is_mandatory, is_order_locked, kind, caption, is_blocking, sla_enabled,
-			       due_days, condition_rule, assignee_role, assignee_user_id
+			       due_days, condition_rule, assignee_role, assignee_user_id, assignee_position, is_affirmation, spawns
 			FROM route_steps WHERE route_id = $1::uuid
 		`, templateID, instanceID); err != nil {
 			return nil, err
@@ -514,14 +514,15 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 	defer tx.Rollback(ctx)
 
 	var docID, kind, state, routeID, stepID string
-	var stopOnReject, blocking bool
+	var stopOnReject, blocking, affirmation bool
 	var orderNo int
 	err = tx.QueryRow(ctx, `
-		SELECT t.document_id::text, t.state, s.kind, s.route_id::text, s.order_no, s.stop_on_reject, s.is_blocking, s.id::text
+		SELECT t.document_id::text, t.state, s.kind, s.route_id::text, s.order_no, s.stop_on_reject, s.is_blocking, s.id::text,
+		       COALESCE(s.is_affirmation, false)
 		FROM step_tasks t
 		JOIN route_steps s ON s.id = t.step_id
 		WHERE t.id = $1::uuid AND t.assignee_user_id = $2
-	`, taskID, actor.UserID).Scan(&docID, &state, &kind, &routeID, &orderNo, &stopOnReject, &blocking, &stepID)
+	`, taskID, actor.UserID).Scan(&docID, &state, &kind, &routeID, &orderNo, &stopOnReject, &blocking, &stepID, &affirmation)
 	if err != nil {
 		return Document{}, nil, ErrNotFound
 	}
@@ -541,6 +542,9 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 	}
 	if doc.Status == "Закрыт (в деле)" {
 		return Document{}, nil, ErrForbidden
+	}
+	if affirmation && in.Decision == "reject" {
+		stopOnReject = true
 	}
 
 	nextState, err := decisionState(kind, in)
@@ -607,6 +611,13 @@ func (s *Store) Decide(ctx context.Context, actor Actor, taskID string, in Decis
 				return Document{}, nil, linkErr
 			}
 			effects = append(effects, linkedEffects...)
+		}
+		if affirmation && kind == "signing" && in.Decision == "sign" {
+			spawned, spawnErr := spawnAffirmed(ctx, tx, actor, doc, stepID, colleagues)
+			if spawnErr != nil {
+				return Document{}, nil, spawnErr
+			}
+			effects = append(effects, spawned...)
 		}
 		if kind == "execution" && in.Decision == "approve" {
 			if err = closeExecutionSiblings(ctx, tx, stepID, taskID); err != nil {
@@ -1020,16 +1031,17 @@ func clearGroup(ctx context.Context, tx pgx.Tx, routeID string, orderNo int, blo
 }
 
 type stepRow struct {
-	ID           string
-	Kind         string
-	Blocking     bool
-	Mandatory    bool
-	SLA          bool
-	DueDays      int
-	RemindDays   int
-	Condition    string
-	AssigneeRole string
-	AssigneeUser string
+	ID               string
+	Kind             string
+	Blocking         bool
+	Mandatory        bool
+	SLA              bool
+	DueDays          int
+	RemindDays       int
+	Condition        string
+	AssigneeRole     string
+	AssigneeUser     string
+	AssigneePosition string
 }
 
 func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Colleague, orderNo int) ([]Effect, error) {
@@ -1038,7 +1050,7 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT id::text, kind, is_blocking, is_mandatory, sla_enabled, COALESCE(due_days, 3), COALESCE(remind_days, 0), condition_rule,
-		       COALESCE(assignee_role, ''), COALESCE(assignee_user_id, '')
+		       COALESCE(assignee_role, ''), COALESCE(assignee_user_id, ''), COALESCE(assignee_position, '')
 		FROM route_steps
 		WHERE route_id = $1::uuid AND order_no = $2
 	`, *doc.RouteInstanceID, orderNo)
@@ -1049,7 +1061,7 @@ func openOrder(ctx context.Context, tx pgx.Tx, doc Document, colleagues []Collea
 	var steps []stepRow
 	for rows.Next() {
 		var step stepRow
-		if err := rows.Scan(&step.ID, &step.Kind, &step.Blocking, &step.Mandatory, &step.SLA, &step.DueDays, &step.RemindDays, &step.Condition, &step.AssigneeRole, &step.AssigneeUser); err != nil {
+		if err := rows.Scan(&step.ID, &step.Kind, &step.Blocking, &step.Mandatory, &step.SLA, &step.DueDays, &step.RemindDays, &step.Condition, &step.AssigneeRole, &step.AssigneeUser, &step.AssigneePosition); err != nil {
 			return nil, err
 		}
 		if conditionMet(step.Condition, doc) {
@@ -1224,9 +1236,28 @@ func conditionMet(rule string, doc Document) bool {
 		return doc.AddresseeUserID != ""
 	case "skip_no_manager":
 		return false
+	case "has_funding", "in_portfolio", "has_reserve", "budget_changed",
+		"act_quality", "act_production", "act_sales", "act_psd":
+		return pictureOn(doc, rule)
 	default:
 		return false
 	}
+}
+
+func pictureOn(doc Document, key string) bool {
+	if doc.ProtocolData == nil {
+		return false
+	}
+	raw, ok := doc.ProtocolData["picture"]
+	if !ok {
+		return false
+	}
+	pic, ok := raw.(map[string]any)
+	if !ok {
+		return false
+	}
+	flag, ok := pic[key].(bool)
+	return ok && flag
 }
 
 func containsKind(steps []stepRow, kind string) bool {
